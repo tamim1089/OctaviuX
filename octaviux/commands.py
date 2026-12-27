@@ -78,7 +78,7 @@ NAMES = ["octavius", "octavious", "octaviux", "octavia", "octavias", "octavio", 
 CONTROL = {"yes|yeah|yep|do it|confirm|sure": "yes", "no|nope|don't": "no",
            "cancel|stop|never mind|cancel that|stop that": "cancel",
            "stop listening|go to sleep": "sleep", "start listening|wake up": "wake",
-           "terminate yourself|terminate|terminate now|terminate octavius|turn yourself off|shut yourself down|stop yourself|close yourself|goodbye octavius": "quit",
+           "terminate yourself|terminate|terminate now|terminate octavius|turn yourself off|shut yourself down|stop yourself|close yourself|goodbye octavius|quit|quit now|quit yourself|exit|exit now|quit the program|exit the program|stop the program|stop running|quit octavius|exit octavius|close octavius|shut down octavius|turn off octavius|kill octavius": "quit",
            "wrong|not that|take it back|undo that": "no", "again|repeat|once more|do it again|one more time": "again",
            "hold|grab|grab it|grab this|pick it up|start dragging|move this|take this": "hold", "drop|drop it|let go|release|put it there|put it here|drop it here": "drop",
            "keep scrolling|keep scrolling down": "roll down", "keep scrolling up": "roll up", "faster": "faster",
@@ -113,6 +113,7 @@ NUM = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "once": "
 
 
 CALLED = re.compile(r"\b(?:[ao]r?[ck]?ta[vf]\w*(?: (?:x|us|ux|is|you))?|oct of you)\b")       # his name as the model may write it
+ENDS_HIM = re.compile(r"(?:quit|exit|close|shut down|turn off|terminate|kill|end|goodbye|bye)")
 POLITE = re.compile(r"\b(?:hello|hi|for me|right now|quickly|thank you|thanks|my friend|i want to|i need you to|go ahead and)\b")
 DICTATED = re.compile(r"\b(?:type|write|dictate|search|google|look up)\b.*")
 
@@ -139,7 +140,12 @@ def after_name(text):
     """What was said to him, without his name. None when his name is not in the sentence."""
     t = plain(text)
     m = CALLED.search(t)
-    return clean(t[m.end():] or t[:m.start()]) if m else None
+    if not m:
+        return None
+    rest = t[m.end():].strip()
+    said = clean(rest or t[:m.start()])
+    # "Shut down, Octavius" ends him. "Octavius, shut down" still means the laptop, and that asks first.
+    return "quit" if said in ("goodbye", "bye") or not rest and ENDS_HIM.fullmatch(said) else said
 
 
 def squash(s):

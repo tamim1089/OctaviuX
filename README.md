@@ -91,7 +91,7 @@ Say "Octavius" or "Octaviux" and he answers "Yes, my master". Commands also work
 | close what is open | close wikipedia, close the calculator |
 | what he opened | what did you start |
 | rest | stop listening, wake up |
-| end the program | terminate yourself |
+| end the program | quit, exit, goodbye Octavius, terminate yourself |
 
 A clear match runs at once. A close call shows up to three choices: say the number, or raise that many fingers and tap your thumb. Ordinary talk is ignored. Closing a window, locking, logging out, restarting and shutting down wait for "yes".
 

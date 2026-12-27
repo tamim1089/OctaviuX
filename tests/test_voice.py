@@ -41,11 +41,14 @@ def test_risky_actions_ask_first():
 
 
 def test_he_ends_himself_and_never_the_laptop():
-    for t in ("terminate yourself", "Octavius, terminate yourself.", "turn yourself off", "please shut yourself down"):
+    for t in ("quit", "Octavius, quit.", "Quit now.", "Shut down Octavius.", "Close, Octavius", "Goodbye Octaviux", "exit", "terminate yourself", "Octavius, terminate yourself.", "turn yourself off", "please shut yourself down"):
         a = c.parse(after_name(t) or t)[0]
         assert (a.kind, a.arg) == ("control", "quit"), t
-    a = c.parse("shut down")[0]
-    assert a.ask and a.arg != "quit"
+    for t in ("shut down", "Octavius, shut down"):
+        a = c.parse(after_name(t) or t)[0]
+        assert a.ask and a.arg != "quit"
+    assert c.parse("stop")[0].arg == "cancel" and c.parse("quit youtube")[0].name == "Close Youtube"
+    assert not c.every("i quit my job last year") and not c.every("the exit is on the left")
 
 
 def test_his_name_and_polite_words():

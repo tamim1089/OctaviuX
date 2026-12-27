@@ -35,7 +35,7 @@ SAY = {
     "Select all": "select everything on the page|highlight all the text", "Save": "save my work|save this document", "Find": "look for a word on this page",
     "Lock screen": "lock my computer i am leaving", "Shut down": "turn off the computer|switch off the laptop", "Restart": "restart my computer",
     "Close window": "get rid of this window|shut this window", "Click": "press the button i am pointing at", "sleep": "stop listening to me for now|be quiet and do not listen",
-    "quit": "you can end your program now", "help": "what are you able to do|tell me what i can say", "roll down": "keep moving down slowly while i read", "started": "what did you open so far|show me the list of things you opened",
+    "quit": "you can end your program now|i want you to quit|please quit now|you can stop working now|turn yourself off please|close your own program", "help": "what are you able to do|tell me what i can say", "roll down": "keep moving down slowly while i read", "started": "what did you open so far|show me the list of things you opened",
 }
 OPEN = re.compile(r"^(?:open|launch|start|run|go|show|bring|pull|take|get|put|load|fire|see|visit|switch|check|use|give|need|want|flip|jump|return)\b")
 CLOSE = re.compile(r"^(?:close|quit|exit|kill|shut|remove|get rid of|done with|finished with|finish with)\b")

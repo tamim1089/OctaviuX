@@ -419,7 +419,7 @@ class Voice:
             self.stop()                                     # nothing may stay held or keep scrolling while he says goodbye
             self._close("Goodbye")
             self.reply("quit")
-            self.quit = time.monotonic() + 2.4              # time to finish the sentence
+            self.quit = time.monotonic() + 1.8              # time to finish the sentence
         elif w in ("sleep", "wake"):
             self.awake = w == "wake"
             self.reply(w)
