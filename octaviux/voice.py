@@ -153,6 +153,7 @@ class Voice:
                 before.append(y)
                 if talking:
                     clip, quiet, spoke, guess, tried = list(before), 0, 0, None, now
+                    self.sure_of = ""
                     self.over = self.reply.talking()        # this may be his own voice from the speakers
                     if self.options:
                         self.until = max(self.until, now + 3)      # you started answering, so wait

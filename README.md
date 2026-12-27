@@ -158,7 +158,7 @@ Zero means that nothing explains the sound better than $`w`$. Both sums run over
 
 **Fig. 2.** "Open document viewer", recorded from the running code. The written text is wrong in (c), yet the phrase scores -0.5 in (d). "Open documents" leads until the word "viewer" begins.
 
-The 1,663 phrases on the test laptop share one letter tree of 20,942 nodes and 49,060 edges. Edge $`e`$ leads from node $`s_e`$ to node $`n`$ and carries piece $`k_e`$. With $`\varnothing`$ for "no new piece", one pass per step finds every best path:
+The 1,873 phrases on the test laptop share one letter tree of 23,663 nodes and 55,429 edges (the figures were drawn with an earlier list of 1,663). Edge $`e`$ leads from node $`s_e`$ to node $`n`$ and carries piece $`k_e`$. With $`\varnothing`$ for "no new piece", one pass per step finds every best path:
 
 ```math
 \begin{aligned}
