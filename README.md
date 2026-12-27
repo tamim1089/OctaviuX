@@ -9,11 +9,10 @@
 Everything runs on the laptop. No sound or picture is saved or sent anywhere.</p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/Ubuntu-24.04-e5432a?style=flat-square&labelColor=3a332c&color=e5432a" alt="Ubuntu 24.04">
-<img src="https://img.shields.io/badge/GNOME-46_on_Wayland-e5432a?style=flat-square&labelColor=3a332c&color=e5432a" alt="GNOME 46 on Wayland">
-<img src="https://img.shields.io/badge/Python-3.12-e5432a?style=flat-square&labelColor=3a332c&color=e5432a" alt="Python 3.12">
-<img src="https://img.shields.io/github/last-commit/tamim1089/OctaviuX?style=flat-square&labelColor=3a332c&color=e5432a" alt="Last commit">
-<img src="https://img.shields.io/github/stars/tamim1089/OctaviuX?style=flat-square&labelColor=3a332c&color=e5432a" alt="Stars">
+<img src="docs/logo/badge-ubuntu.svg" height="22" alt="Ubuntu 24.04">
+<img src="docs/logo/badge-gnome.svg" height="22" alt="GNOME 46, Wayland">
+<img src="docs/logo/badge-python.svg" height="22" alt="Python 3.12">
+<img src="docs/logo/badge-local.svg" height="22" alt="Speech and vision on the laptop">
 </p>
 
 <p align="center"><a href="#start">Start</a> · <a href="#how-to-use-it">How to use it</a> · <a href="#voice">Voice</a> · <a href="#two-hands">Two hands</a> · <a href="#engineering">Engineering</a> · <a href="#limits">Limits</a></p>
@@ -33,7 +32,7 @@ The first run installs the Python packages and downloads the speech models (abou
 
 ## How to use it
 
-A drawn hand drives the real program on a real GNOME desktop. Red fingers are the ones that count.
+A drawn hand drives the real program on a real GNOME desktop. Orange fingers are the raised ones that count.
 
 <table>
 <tr>
