@@ -102,10 +102,11 @@ class Pointer:
         self.last = None
         self.v = (0.0, 0.0)
 
-    def feed(self, x, y, t, hold=0.0):
+    def feed(self, x, y, t, hold=0.0, home=None):
         """x, y: hand position in screen pixels, any origin. t: when the picture was taken.
 
         hold 0 = free, 1 = frozen (used while a pinch closes so the click lands on target).
+        home: where a second, less steady sensor says you point. Fast moves then end there, so x and y may drift.
         """
         dt = min(0.2, max(1e-3, t - self.t)) if self.last else 1 / 30
         self.t = t
@@ -129,6 +130,8 @@ class Pointer:
             if not 0 <= tgt <= lim:              # pushed past the edge: re-anchor there
                 self.off[i] += min(lim, max(0.0, tgt)) - tgt
                 tgt = h + self.off[i]
+            if home:
+                tgt = min(lim, max(0.0, home[i]))
             old = self.c[i]
             c = old + g * d[i]
             if (tgt - c) * d[i] > 0:

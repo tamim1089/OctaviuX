@@ -16,9 +16,10 @@ PALM, LM = 192, 224
 STABLE = [0, 1, 2, 3, 5, 6, 9, 10, 13, 14, 17, 18]
 
 
-def _anchors():
+def anchors(*grids):
+    """Centres of the boxes a MediaPipe detector scores, for (grid size, boxes per cell) pairs."""
     out = []
-    for grid, per_cell in ((24, 2), (12, 6)):
+    for grid, per_cell in grids:
         c = (np.arange(grid) + 0.5) / grid
         xy = np.stack(np.meshgrid(c, c), -1).reshape(-1, 2)
         out.append(np.repeat(xy, per_cell, 0))
@@ -44,7 +45,7 @@ class Tracker:
         cfg = {"PERFORMANCE_HINT": "LATENCY", "INFERENCE_NUM_THREADS": threads, "NUM_STREAMS": 1}
         self.palm = core.compile_model(str(MODELS / "hand_detector.tflite"), "CPU", cfg).create_infer_request()
         self.lm = core.compile_model(str(LANDMARKS if LANDMARKS.exists() else MODELS / "hand_landmarks_detector.tflite"), "CPU", cfg).create_infer_request()
-        self.anchors = _anchors()
+        self.anchors = anchors((24, 2), (12, 6))
         self.min_presence, self.min_palm = min_presence, min_palm
         self.luts = {}
         self.reset()
@@ -105,15 +106,20 @@ class Tracker:
         return found
 
     # ---- landmark model ------------------------------------------------
-    def _landmarks(self, img, scale, roi):
+    @staticmethod
+    def cut(img, scale, roi, n):
+        """An upright n x n crop of the box, and the matrix from crop pixels to full-frame pixels."""
         cx, cy, size, ang = roi
         c, s = np.cos(ang), np.sin(ang)
-        k = size / LM
-        # maps crop pixel -> full-frame pixel
+        k = size / n
         M = np.array([[c * k, -s * k, cx - (c - s) * size / 2],
                       [s * k, c * k, cy - (s + c) * size / 2]], np.float32)
-        crop = cv2.warpAffine(img, M / scale, (LM, LM), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
-                              borderMode=cv2.BORDER_REPLICATE)
+        return cv2.warpAffine(img, M / scale, (n, n), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                              borderMode=cv2.BORDER_REPLICATE), M
+
+    def _landmarks(self, img, scale, roi):
+        c, s = np.cos(roi[3]), np.sin(roi[3])
+        crop, M = self.cut(img, scale, roi, LM)
         self.glow = float(crop[56:168:4, 56:168:4].mean())      # how bright the hand is, for the camera
         crop = self.enhance(crop)
         self.crop = crop

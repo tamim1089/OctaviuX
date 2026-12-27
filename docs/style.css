@@ -26,6 +26,7 @@ figcaption { font-size: 15px; line-height: 1.35; margin-top: 6px; }
 @media (min-width: 800px) {
   section { columns: 2; column-gap: 28px; }
   .figs { grid-template-columns: 1fr 1fr; column-span: all; }
+  .figs.one { grid-template-columns: 1fr; }
   section p { text-align: justify; }
   section.one { columns: 1; }
   p.one { column-span: all; }

@@ -1,4 +1,4 @@
-"""OctaviuX: control the desktop with your voice, your hand, or both. Run with ./run.sh, stop with Ctrl+C."""
+"""OctaviuX: control the desktop with your voice and your head, or your hands. Run with ./run.sh, stop with Ctrl+C."""
 import argparse
 import fcntl
 import os
@@ -13,7 +13,9 @@ import numpy as np
 
 from .camera import Camera
 from .device import Device
+from .face import FaceTracker
 from .gestures import Gestures
+from .head import Head, Touched
 from .overlay import Grid, Overlay
 from .pointer import Output, Pointer
 from .tracker import Tracker
@@ -23,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 class DryDevice:
     """Prints instead of clicking."""
-    down = set()
+    down, sent = set(), 0.0
 
     def __getattr__(self, name):
         return lambda *a: None
@@ -77,7 +79,8 @@ def main():
     ap = argparse.ArgumentParser(prog="octaviux", description=__doc__)
     ap.add_argument("--dry-run", action="store_true", help="show everything, move nothing")
     ap.add_argument("--voice", action="store_true", help="voice only, the camera stays off")
-    ap.add_argument("--hands", action="store_true", help="hands only, the microphone stays off")
+    ap.add_argument("--head", action="store_true", help="head only, the microphone stays off")
+    ap.add_argument("--hands", action="store_true", help="fingers in place of the head, the microphone stays off")
     ap.add_argument("--no-window", action="store_true", help="hide the tiny window")
     ap.add_argument("--stats", action="store_true", help="print speed once a second")
     ap.add_argument("--seconds", type=float, help="stop after this long")
@@ -99,18 +102,26 @@ def main():
     dev = DryDevice() if a.dry_run else Device(screen)
     if a.voice:
         return voice_only(a, cfg, dev, ov)
-    tracker = Tracker(cfg["camera"]["threads"], two=cfg["gesture"]["second_hand"])
+    head = a.head or cfg["camera"]["follow"] == "head" and not a.hands
+    n_threads = cfg["camera"]["threads"]
+    tracker = FaceTracker(n_threads) if head else Tracker(n_threads, two=cfg["gesture"]["second_hand"])
     cam = Camera(cfg["camera"])
     ptr = Pointer(cfg["pointer"], screen)
     out = Output(ptr, dev, {**cfg["pointer"], **cfg["gesture"]})
-    g = Gestures(cfg["gesture"] | {"travel": cfg["pointer"]["travel"]}, ptr, out, dev, screen)
+    if head:
+        g, touched = Head(cfg["head"], ptr, out, dev, screen), Touched(dev)
+        g.touched = lambda: touched.at
+    else:
+        g = Gestures(cfg["gesture"] | {"travel": cfg["pointer"]["travel"]}, ptr, out, dev, screen)
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     out.start()
-    voice = None if a.hands else start_voice(a, cfg, dev, out.lock, out)
+    voice = None if a.hands or a.head else start_voice(a, cfg, dev, out.lock, out)
     if voice:
         voice.hand_busy = lambda: g.button is not None
         g.choose = voice.choose                # raised fingers and a thumb tap answer a question
-    print("OctaviuX is on. Raise one finger to move the cursor" + (', or say "open files".' if voice else ".")
+        g.talking = lambda: time.monotonic() - voice.heard_at < cfg["head"]["talk_s"]
+        g.asleep = lambda: not voice.awake
+    print("OctaviuX is on. " + ("Turn your head to move, open your mouth to click" if head else "Raise one finger to move the cursor") + (', or say "open files".' if voice else ".")
           + " Ctrl+C stops it.", flush=True)
 
     start = tick = time.monotonic()
@@ -158,6 +169,9 @@ def main():
                     ov.card(voice.card)
                 report(t0)
                 continue
+            if head and g.parked and not asleep and n % 3:       # you are only reading: look 10 times a second
+                report(t0)
+                continue
             r = cam.picture(4 if tracker.roi is None else 2 if tracker.smallest() > 440 else 1)
             if r is None:
                 continue
@@ -170,7 +184,7 @@ def main():
             else:
                 seen = now
                 g.frame(hand, (cam.w, cam.h), t, now)
-                if a.record:
+                if a.record and not head:
                     rec.append((t, hand.pts, hand.world))
             done = time.monotonic()
             work.append(done - t0)
@@ -196,6 +210,8 @@ def main():
     finally:
         if voice:
             voice.close()
+        if head:
+            touched.close()
         out.running = False
         out.join(0.2)
         dev.close()

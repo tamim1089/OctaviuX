@@ -263,6 +263,56 @@ def shape():
     save(f, "shape.svg")
 
 
+# ---- Fig. 6: the head ---------------------------------------------------------
+OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+        172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109, 10]
+PARTS = [[263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466, 263],
+         [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246, 33], [70, 63, 105, 66, 107], [300, 293, 334, 296, 336]]
+NOSE, NOSTRILS = [168, 6, 197, 195, 5, 4], [98, 97, 2, 326, 327]
+LIPS = [[61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185, 61],
+        [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191, 78]]
+
+
+def face(ax, turn=0, tilt=0, mouth=0.0):
+    """Google's average 3D face, seen as in a mirror. mouth: gap of the lips in eye widths."""
+    p, t, r = D["face"].astype(float), np.radians(turn), np.radians(-tilt)
+    drop = np.zeros(len(p))
+    drop[LIPS[0][1:10] + LIPS[1][1:10]] = 1
+    drop[OVAL] = np.clip((-1 - p[OVAL, 1]) / 7, 0, 1)
+    p[:, 1] -= mouth * 8.9 * drop
+    p = np.c_[p[:, 0] * np.cos(t) + p[:, 2] * np.sin(t), p[:, 1]] - [0, -9]                    # turns about the neck
+    p = p @ np.array([[np.cos(r), np.sin(r)], [-np.sin(r), np.cos(r)]]) + [0, -9]
+    for part in [OVAL, NOSTRILS] + PARTS:
+        ax.plot(*p[part].T, color=INK, lw=1.3, solid_joinstyle="round")
+    for part, on in [(NOSE, turn)] + [(x, mouth) for x in LIPS]:
+        ax.plot(*p[part].T, color=RED if on else INK, lw=2 if on else 1.3, solid_joinstyle="round")
+    ax.set(xlim=(-10.7, 10.7), ylim=(-13.5, 10), aspect="equal")
+    ax.axis("off")
+    return p
+
+
+def head():
+    f, h = plt.figure(figsize=(6.4, 4.7)), CFG["head"]
+    for i, (k, title) in enumerate(((dict(turn=12), "turn\nmove the cursor"), (dict(mouth=.36), "open and close\nclick"),
+                                    (dict(turn=12, mouth=.36), "open and turn\ndrag"), (dict(tilt=14), "tilt\nscroll"))):
+        a = f.add_axes([.002 + i * .249, .52, .249, .47])
+        p = face(a, **k)
+        if "turn" in k:
+            a.annotate("", p[4] + [7.4, 0], p[4] + [1.2, 0], arrowprops=dict(arrowstyle="-|>", color=BLUE, lw=1.5, mutation_scale=11))
+        if "tilt" in k:
+            a.annotate("", (9.6, 4.6), (4.6, 9.6), arrowprops=dict(arrowstyle="-|>", color=BLUE, lw=1.5, mutation_scale=11, connectionstyle="arc3,rad=-.25"))
+        f.text(.125 + i * .25, .5, f"({'abcd'[i]}) {title}", ha="center", va="top", size=11.5, linespacing=1.25)
+    a = f.add_axes([.105, .155, .87, .225])
+    y = D["talk"]
+    a.plot(np.arange(len(y)) * 1001 / 30000, y, color=INK, lw=.7)
+    for v, s in ((h["mouth_open"], "press"), (h["mouth_shut"], "release")):
+        a.axhline(v, color=RED, lw=1, ls=(0, (4, 2)))
+        a.text(54.8, v + .006, s, size=11, ha="right")
+    a.set(xlim=(0, 55), ylim=(0, .36), xlabel="time (s)", ylabel="lip gap $m$")
+    tag(a, "e", "lip gap of a person giving a speech, in eye widths", -.42)
+    save(f, "head.svg")
+
+
 # ---- Fig. 5: the cursor -------------------------------------------------------
 def cursor():
     f, ((a, b), (c, d)) = plt.subplots(2, 2, figsize=(6.4, 6.5))
@@ -301,5 +351,5 @@ def cursor():
     save(f, "cursor.svg")
 
 
-for draw in (system, recognition, decision, shape, cursor):
+for draw in (system, recognition, decision, shape, cursor, head):
     draw()

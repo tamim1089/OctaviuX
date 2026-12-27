@@ -103,9 +103,10 @@ class Overlay:
             p[:, 0] = self.W - p[:, 0]
             p = np.round(p * 8).astype(int)
             col = ACCENT if busy else PAPER
-            for a, b in BONES:
+            lines = getattr(hand, "lines", BONES)
+            for a, b in lines:
                 cv2.line(small, tuple(p[a]), tuple(p[b]), INK, 4, cv2.LINE_AA, 3)
-            for a, b in BONES:
+            for a, b in lines:
                 cv2.line(small, tuple(p[a]), tuple(p[b]), col, 2, cv2.LINE_AA, 3)
         out = np.empty((self.H + self.BAR, self.W, 3), np.uint8)
         out[:self.H] = small
