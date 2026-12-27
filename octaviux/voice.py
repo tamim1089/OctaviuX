@@ -17,8 +17,10 @@ from urllib.parse import quote
 import numpy as np
 import sherpa_onnx
 
+from .apps import family
+from .brain import Brain
 from .commands import ANSWERS, NAMES, REVERSE, Action, Commands, after_name, clean, squash
-from .desk import Desk
+from .desk import Desk, front, look
 from .device import LEFT
 from .hear import Net, Phrases, greedy
 from .meaning import Meaning
@@ -27,22 +29,29 @@ from .mic import BLOCK, RATE, Mic
 LEARNED = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "octaviux/learned.json"
 LEAD = ("hello", "hi", "i want you to", "i want to", "would you", "will you", "and", "then", "and then", "please", "can you", "could you", "okay", "now", "hey", "um", "uh", "so", *NAMES)
 OPEN_ENDED = ("open", "launch", "start", "go to", "show me", "switch to", "and", "then", "for", "the", "to", "search",
-              "type", "write", "google", "my")
+              "type", "write", "google", "my", "click", "press", "find", "a", "with", "that")
 HELP = ["open files, open youtube", "next workspace, show desktop", "scroll down, keep scrolling", "click, right click, hold, drop",
         "volume up three times", "search youtube for ...", "type ...", "again, wrong, stop", "show grid, stop listening"]
+
+
+FREE = ("type ", "write ", "dictate ", "search ", "google ", "look up ", "press ", "click ", "tap ", "find ", "code ", "compose ", "draft ",
+        "create ", "make me ", "build ", "put ", "maximize ", "minimize ")
+SILENCE = {"done": 60, "call": 20}                          # s, he does not say these more often than this
 
 
 class Reply:
     """His voice. The lines are recorded files, so he answers at once and costs no CPU."""
     def __init__(self, folder, on):
-        self.files, self.p, self.last = {}, None, None
+        self.files, self.p, self.last, self.at = {}, None, None, {}
         for f in sorted(folder.glob("*.flac")) if on else []:
             self.files.setdefault(f.stem.rstrip("0123456789"), []).append(str(f))
 
     def __call__(self, kind):
         lines = [f for f in self.files.get(kind, []) if f != self.last] or self.files.get(kind)
-        if not lines:
+        now = time.monotonic()
+        if not lines or now - self.at.get(kind, -99) < SILENCE.get(kind, 0):
             return
+        self.at[kind] = now
         self.hush()                                         # the newest answer wins
         self.last = random.choice(lines)
         try:
@@ -71,6 +80,7 @@ class Voice:
         self.short = Phrases(ANSWERS, self.net.tokens, LEAD)
         self.big, self.mean, self.folder = None, None, folder
         self.desk = Desk(dev, lock)
+        self.brain = Brain(folder.parent / "llm", cfg["threads"])
         self.sure_of, self.usual, self.level_now = "", None, None                 # the phrase heard twice in a row, how loud you usually are in dB
         self.reply = Reply(folder.parent.parent / "voice", cfg["replies"])
         self.called = 0.0                                   # until when he is listening closely, after his name
@@ -253,7 +263,7 @@ class Voice:
             return 650                                      # his name alone: is a command coming?
         if t.endswith(OPEN_ENDED) and not (top and top[0][2] > -3):
             return 900
-        if t.startswith(("type ", "write ", "search ", "google ")):
+        if t.startswith(("type ", "write ", "search ", "google ", "code ", "compose ", "draft ", "create ", "make me ", "generate ")) or time.monotonic() < self.called:
             return 700
         return 320 if top and top[0][2] > self.enough(top[0][0]) else 650
 
@@ -272,8 +282,12 @@ class Voice:
         known = self.learned.get(squash(t))
         if known and self.cmd.exact(known):
             return self.do(self.cmd.exact(known), text, ended)
-        if t.startswith(("type ", "write ", "dictate ", "search ", "google ", "look up ")) and gap < -3:
-            return self._run_text(self.text(x) or text, ended)
+        if t.startswith(FREE) and gap < -3:                 # these hold any words, so the larger model writes them down
+            acts = self.cmd.every(self.text(x) or text)
+            for p in acts:
+                self.do(p, text, ended)
+            if acts:
+                return
         if t in ANSWERS and not self.open_question():
             return                                          # "yes" with nothing asked is not for us
         if first and gap > self.enough(first[0]) and (len(top) < 2 or gap - top[1][2] > c["margin"]):
@@ -306,7 +320,7 @@ class Voice:
             if rows:
                 return self.ask("Did you mean", rows, t)
             if called:
-                self.reply("again")
+                return self.think_first(self.text(x) or text, ended)
         # Anything else is you talking to somebody. Show it only when it was nearly a command.
         if first and gap > c["ask"] * 1.6 and len(t.split()) < 5:
             self.label = "Did not catch that"
@@ -323,19 +337,22 @@ class Voice:
             return self.control("name")
         rows = []
         for words in (said, None):
-            if words is None or words.startswith(("type ", "write ", "search ", "google ")):
+            if words is None or words.startswith(FREE):
                 words = after_name(self.text(x)) or clean(self.text(x)) or said      # the larger model's version
-            parts = self.cmd.every(words)
+            order = self.cmd.order(words)
+            parts = self.cmd.every(order)
             if parts and all(p.score >= 90 for p in parts):
                 for p in parts:
                     self.do(p, text, ended)
                 return
-            acts = self.mean(words, True) if self.mean else []
+            acts = self.mean(order, True) if self.mean else []
             for p in acts:
                 self.do(p, text, ended)
             if acts:
                 return
             rows += [(words, p, 0) for p in self.cmd.parse(words)]
+        if self.brain.on and len(words.split()) > 2:
+            return self.think_first(words, ended)
         rows += [r for r in top if r[1].arg != "name" and r[2] > self.cfg["ask"] and self.alike(r[0], said)]
         one_each = {(r[1].kind, r[1].name): r for r in reversed(rows)}
         if one_each:
@@ -344,9 +361,28 @@ class Voice:
         self.reply("again")
         self.log("did not understand", text)
 
-    def _run_text(self, text, ended):
-        for a in self.cmd.parse(text):
-            self.do(a, text, ended)
+    def think_first(self, words, ended):
+        """The last and slowest route: the language model splits the order into commands he knows."""
+        if not self.brain.on:
+            self.label = "Say it once more"
+            return self.reply("again")
+        self.reply("think")
+        self.label = "Working it out"
+        self.todo.put_nowait((Action("plan", "Plan", words), ended, []))
+
+    def plan(self, a):
+        """Runs only when every step is a command he knows. A step that can lose something asks, and it comes last."""
+        steps = self.brain.plan(a.arg)
+        acts = [p for s in steps for p in (self.cmd.every(s) or [None])]
+        self.log("plan", a.arg, steps)
+        if not acts or None in acts or any(p.kind == "control" for p in acts):
+            self.label = "Say it once more"
+            return self.reply("again")
+        for p in acts:
+            p.ask = p.ask or p.kind == "close" or p.name == "Enter"      # Enter can send a message or run a command
+            self.do(p, a.arg, time.monotonic())
+            if p.ask:
+                break
 
     def ask(self, title, rows, said=""):
         if not rows:
@@ -407,9 +443,10 @@ class Voice:
 
     def control(self, w):
         if self.over and (w in ("yes", "name") or w.isdigit()):
-            return                                          # "Yes, my master" must never confirm a shutdown
+            return                                          # "Yes, master" must never confirm a shutdown
         if w == "name":
-            self.called, self.label = time.monotonic() + 8, "Yes, my master"
+            self.called, self.label = time.monotonic() + 8, "Yes, master"
+            self.brain.warm()
             self.reply("call")
         elif w == "yes":
             self.choose(1)
@@ -504,6 +541,8 @@ class Voice:
             self.spoke = ended
             try:
                 self.perform(a)
+                if a.kind == "plan":
+                    continue
                 self.last, self.last_t, self.last_alt = a, time.monotonic(), others
                 self.log("did", a.name, f"{(t - ended) * 1000:.0f} ms after the last word", f"heard: {self.heard}")
             except Exception as x:                          # one failed action must not stop the next
@@ -513,11 +552,16 @@ class Voice:
 
     def perform(self, a):
         if a.kind == "keys":
+            if a.name in ("Maximize", "Left half", "Right half"):       # Ubuntu undoes a snap that is asked for twice, so start fresh
+                self.desk.keys("LEFTMETA", "DOWN")
+                time.sleep(0.15)
             for i in range(a.times):
                 with self.lock:
                     self.dev.combo(*a.arg)
                 if i + 1 < a.times:
                     time.sleep(0.07)
+            if a.name in ("Left half", "Right half") and not self.todo.empty():
+                self.desk.settle()
         elif a.kind == "click":
             with self.lock:
                 self.aim(self.spoke)
@@ -529,6 +573,35 @@ class Voice:
                 self.grid.hide()
         elif a.kind == "type":
             self.dev.type(a.arg)
+        elif a.kind == "here":
+            w = front(look())
+            steps = a.arg.get(family(w["app"]) if w else "", a.arg.get(""))
+            if steps is None:
+                self.label = f"{a.name} works in " + " or ".join({"web": "a browser", "code": "VS Code", "files": "Files", "terminal": "a terminal"}[k] for k in a.arg)
+                return
+            for step in steps * a.times:
+                if isinstance(step, float):
+                    time.sleep(step)
+                    continue
+                with self.lock:
+                    self.dev.combo(*step)
+                time.sleep(0.03)
+        elif a.kind == "press":
+            self.label = self.desk.press(a.arg)
+        elif a.kind == "find":
+            self.desk.keys("LEFTCTRL", "F")
+            time.sleep(0.3)
+            with self.lock:
+                self.dev.type(a.arg)
+            self.desk.keys("ENTER")
+        elif a.kind in ("code", "text"):
+            if not self.brain.on:
+                self.label = "Run setup.sh to add the writing model"
+                return
+            self.label = "Writing"
+            self.label = self.desk.put(*self.brain.write(a.arg, a.kind == "code"), a.arg)
+        elif a.kind == "plan":
+            self.plan(a)
         elif a.kind == "close":
             self.label = self.desk.close(a.arg)
         elif a.kind in ("app", "url") and self.desk.show(a):
@@ -541,6 +614,8 @@ class Voice:
                                  start_new_session=True)
             threading.Thread(target=self._check, args=(p, a.name), daemon=True).start()
             if before:
+                if not self.todo.empty():
+                    self.desk.arrive(before)
                 threading.Thread(target=self.desk.note_new, args=(a.name[5:], before, a.arg if a.kind == "url" else None), daemon=True).start()
 
     def _check(self, p, name):
@@ -564,5 +639,6 @@ class Voice:
         self.running = False
         self.reply.hush()
         self.stop()
+        self.brain.close()
         if self.mic:
             self.mic.close()

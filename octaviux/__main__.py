@@ -16,6 +16,7 @@ from .device import Device
 from .gestures import Gestures
 from .overlay import Grid, Overlay
 from .pointer import Output, Pointer
+from .ring import Ring
 from .tracker import Tracker
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,6 +79,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="show everything, move nothing")
     ap.add_argument("--voice", action="store_true", help="voice only, the camera stays off")
     ap.add_argument("--hands", action="store_true", help="hands only, the microphone stays off")
+    ap.add_argument("--ring", action="store_true", help="one pinch for everything, in place of finger counting")
     ap.add_argument("--no-window", action="store_true", help="hide the tiny window")
     ap.add_argument("--stats", action="store_true", help="print speed once a second")
     ap.add_argument("--seconds", type=float, help="stop after this long")
@@ -103,14 +105,15 @@ def main():
     cam = Camera(cfg["camera"])
     ptr = Pointer(cfg["pointer"], screen)
     out = Output(ptr, dev, {**cfg["pointer"], **cfg["gesture"]})
-    g = Gestures(cfg["gesture"] | {"travel": cfg["pointer"]["travel"]}, ptr, out, dev, screen)
+    ring = a.ring or cfg["gesture"]["mode"] == "ring"
+    g = (Ring if ring else Gestures)(cfg["gesture"] | (cfg["ring"] if ring else {"travel": cfg["pointer"]["travel"]}), ptr, out, dev, screen)
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     out.start()
     voice = None if a.hands else start_voice(a, cfg, dev, out.lock, out)
     if voice:
         voice.hand_busy = lambda: g.button is not None
         g.choose = voice.choose                # raised fingers and a thumb tap answer a question
-    print("OctaviuX is on. Raise one finger to move the cursor" + (', or say "open files".' if voice else ".")
+    print("OctaviuX is on. " + ("Pinch once to start, then move" if ring else "Raise one finger to move the cursor") + (', or say "open files".' if voice else ".")
           + " Ctrl+C stops it.", flush=True)
 
     start = tick = time.monotonic()
@@ -150,7 +153,7 @@ def main():
             asleep = t0 - seen > 2 and tracker.roi is None
             # Nobody there: glance at a tiny grey picture 10 times a second and run the
             # models only when something moves, plus once a second in case of a still hand.
-            if asleep and (n % 3 or not (cam.moved() or n % 30 == 0)):
+            if asleep and (n % (3 if t0 - seen < 10 else 6) or not (cam.moved() or n % 30 == 0)):
                 cam.light(cam.mean, t0)
                 if ov and n % 15 == 0 and cam.small is not None:
                     ov.draw(cv2.cvtColor(cam.small, cv2.COLOR_GRAY2BGR), cam.w / cam.small.shape[1], [], voice.label if voice else g.label, False)
@@ -158,7 +161,10 @@ def main():
                     ov.card(voice.card)
                 report(t0)
                 continue
-            r = cam.picture(4 if tracker.roi is None else 2 if tracker.smallest() > 440 else 1)
+            rest = g.resting() if tracker.roi is not None else 1
+            if n % rest:                                     # a hand at rest: fewer pictures
+                continue
+            r = cam.picture(4 if tracker.roi is None else 2 if tracker.smallest() > (440 if rest == 1 else 220) else 1)
             if r is None:
                 continue
             img, scale, t = r
@@ -176,6 +182,8 @@ def main():
             work.append(done - t0)
             age.append(done - t)
             cam.light(cam.mean, done, tracker.glow if hand else None)
+            if ov and ring:
+                ov.ring(g.view)
             for name in g.events:
                 if a.stats or a.dry_run:
                     print("  ", name, flush=True)

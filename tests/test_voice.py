@@ -1,12 +1,16 @@
 """Checks what a sentence turns into and when he must stay quiet. No microphone or models needed.
 Run: .venv/bin/python tests/test_voice.py"""
+import subprocess
 import sys
 
 import numpy as np
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from octaviux.commands import ANSWERS, NAMES, REVERSE, Commands, after_name
+from octaviux import voice
+from octaviux.apps import C, S, e, family
+from octaviux.commands import ANSWERS, NAMES, REVERSE, Action, Commands, after_name, squash
+from octaviux.voice import Reply, Voice
 
 c = Commands()
 
@@ -100,6 +104,63 @@ def test_far_off_talk_is_cut_from_the_front():
     assert 30 * 512 <= len(v.yours(clip, [v.near(b) for b in clip])) <= 40 * 512
     v.room = [False] * 200
     assert len(v.yours(you, [v.near(b) for b in you])) == 30 * 512
+
+
+def test_windows_by_name():
+    pick = lambda t: [a.name for a in c.every(t)]
+    c.sq_places = [(k, q, v) for k, q, v in c.sq_places if k != "calculator"] + [("calculator", squash("calculator"), ("app", "Calculator", "calc"))]
+    assert pick("maximize the calculator") == ["Open Calculator", "Maximize"] == pick("make the calculator bigger")
+    assert pick("put the calculator on the left") == ["Open Calculator", "Left half"]
+    assert pick("minimize everything") == ["Show desktop"] and pick("make this window bigger") == ["Maximize"]
+    assert "Maximize" not in pick("make the text bigger")
+
+
+def test_keys_code_and_buttons():
+    kinds = lambda t: [a.kind for a in c.every(t)]
+    assert c.parse("press control shift p")[0].arg == (C, S, e.KEY_P) and c.parse("press alt f4")[0].ask
+    assert kinds("write a python function that opens files and closes them") == ["code"]
+    assert kinds("write an email to my teacher and say i am sick") == ["text"] and kinds("write hello world") == ["type"]
+    assert kinds("click sign in") == ["press"] == kinds("press the seven button") and kinds("click") == ["click"]
+    assert c.parse("click delete account")[0].ask and c.parse("press the send button")[0].ask and not c.parse("click sign in")[0].ask
+    assert kinds("find budget on this page") == ["find"] and kinds("type hello and press enter") == ["type", "keys"]
+
+
+def test_same_words_other_app():
+    copy = c.parse("copy")[0].arg
+    assert copy["terminal"] == [(C, S, e.KEY_C)] and copy[""] == [(C, e.KEY_C)]        # Ctrl+C would stop the program in a terminal
+    assert family("gnome-terminal-server") == "terminal" and family("Brave Browser") == "web" and family("org.gnome.Nautilus") == "files"
+    assert c.parse("stop the program")[0].arg == "quit"
+
+
+def test_words_before_the_order_need_his_name():
+    assert not c.every("i am done working open settings") and c.order("i am done working open settings and mute") == "open settings and mute"
+    for t in ("she told me to open settings", "i said don't open settings"):
+        assert c.order(t) == t
+
+
+def test_a_plan_runs_whole_or_not_at_all():
+    def run(steps):
+        v, did = Voice.__new__(Voice), []
+        v.cmd, v.log, v.reply = c, lambda *a: None, lambda k: None
+        v.brain = type("B", (), {"plan": lambda self, t: steps})()
+        v.do = lambda a, *r: did.append((a.name, a.ask))
+        v.plan(Action("plan", "Plan", "x"))
+        return did
+    assert [n for n, _ in run(["select all", "copy"])] == ["Select all", "Copy"]
+    assert not run(["select all", "blorp the files"]) and not run(["quit"]) and not run([])
+    assert run(["type hello", "press enter", "save"]) == [("Type", False), ("Enter", True)]     # it asks, and nothing runs after it
+
+
+def test_he_says_yes_less_often():
+    r = Reply.__new__(Reply)
+    r.files, r.p, r.last, r.at = {"done": ["/dev/null"], "sure": ["/dev/null"]}, None, None, {}
+    said, voice.subprocess = [], type("S", (), {"Popen": lambda *a, **k: said.append(a) or None, "DEVNULL": -3})
+    try:
+        for k in ("done", "done", "sure", "sure"):
+            r(k)
+    finally:
+        voice.subprocess = subprocess
+    assert len(said) == 3
 
 
 def test_every_phrase_has_an_action():

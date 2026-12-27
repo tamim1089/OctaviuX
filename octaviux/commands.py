@@ -10,6 +10,7 @@ from pathlib import Path
 
 from rapidfuzz import fuzz
 
+from .apps import IN_APP, keys
 from .device import e
 
 C, A, S, M = e.KEY_LEFTCTRL, e.KEY_LEFTALT, e.KEY_LEFTSHIFT, e.KEY_LEFTMETA
@@ -17,19 +18,14 @@ C, A, S, M = e.KEY_LEFTCTRL, e.KEY_LEFTALT, e.KEY_LEFTSHIFT, e.KEY_LEFTMETA
 # phrase(s): (what happens, keys). "!" marks actions that lose work or lock you out: those ask first.
 KEYS = {
     "close window|close this window|close this|close it": ("!Close window", (A, e.KEY_F4)),
-    "close tab|close this tab": ("Close tab", (C, e.KEY_W)),
-    "new tab|open new tab|open a new tab": ("New tab", (C, e.KEY_T)),
     "reopen tab|reopen closed tab": ("Reopen tab", (C, S, e.KEY_T)),
     "next tab": ("Next tab", (C, e.KEY_TAB)),
     "previous tab|last tab": ("Previous tab", (C, S, e.KEY_TAB)),
-    "new window": ("New window", (C, e.KEY_N)),
     "go back|back": ("Back", (A, e.KEY_LEFT)),
     "go forward|forward": ("Forward", (A, e.KEY_RIGHT)),
     "reload|refresh|reload page|refresh page": ("Reload", (e.KEY_F5,)),
     "full screen|exit full screen": ("Full screen", (e.KEY_F11,)),
     "find|find on page": ("Find", (C, e.KEY_F)),
-    "copy|copy that": ("Copy", (C, e.KEY_C)),
-    "paste|paste it": ("Paste", (C, e.KEY_V)),
     "cut": ("Cut", (C, e.KEY_X)),
     "undo": ("Undo", (C, e.KEY_Z)),
     "redo": ("Redo", (C, S, e.KEY_Z)),
@@ -47,7 +43,7 @@ KEYS = {
     "next workspace": ("Next workspace", (M, e.KEY_PAGEDOWN)),
     "previous workspace": ("Previous workspace", (M, e.KEY_PAGEUP)),
     "overview|show windows|show all windows": ("Overview", (M,)),
-    "show desktop": ("Show desktop", (M, e.KEY_D)),
+    "show desktop|minimize everything|minimize all windows|hide everything": ("Show desktop", (M, e.KEY_D)),
     "show apps|show all apps": ("All apps", (M, e.KEY_A)),
     "switch window|next window": ("Switch window", (A, e.KEY_TAB)),
     "minimize|minimize window|hide window": ("Minimize", (M, e.KEY_H)),
@@ -90,6 +86,7 @@ ANSWERS = ["yes", "yeah", "yep", "do it", "confirm", "sure", "no", "nope", "don'
            "wrong", "not that", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "the first one", "the second one", "the third one"]
 CONTROL |= {"the first one": "1", "the second one": "2", "the third one": "3", "one": "1", "two": "2", "three": "3",
             "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9"}
+COUNT = {w: n for w, n in CONTROL.items() if n.isdigit() and " " not in w} | {"zero": "0"}
 SITES = {"youtube": "youtube.com", "google": "google.com", "gmail": "mail.google.com", "github": "github.com",
          "chat gpt": "chatgpt.com", "whatsapp": "web.whatsapp.com", "linkedin": "linkedin.com",
          "twitter": "x.com", "reddit": "reddit.com", "wikipedia": "wikipedia.org", "netflix": "netflix.com",
@@ -112,6 +109,17 @@ FILLER = re.compile(r"\b(?:please|hey|okay|ok|um|uh|now|can you|could you|would 
 NUM = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "once": "1", "twice": "2"}
 
 
+# Orders that need a written answer: code, or a text such as an email. Everything after the verb goes to the writer.
+CODE = re.compile(r"^(?:code |(?:write|make|create|build|program|generate|give)(?: me)? (?=(?:\w+ ){0,6}?(?:function|script|program|code|class|algorithm|web ?page|web ?site|html|css|sql|query|regex|calculator app|game)\b))(.+)$")
+TEXT = re.compile(r"^(?:compose |(?:write|draft)(?: me)? (?=(?:an? |the |some )?(?:\w+ ){0,2}?(?:email|message|letter|paragraph|essay|poem|story|reply|speech|post|report|introduction|caption)\b))(.+)$")
+PRESS = re.compile(r"^(?:press|hit)(?: the)? (.+)$")
+NAMED = re.compile(r"^(?:click|press|tap|choose|select|tick)(?: on)?(?: the)? (.+?)(?: (?:button|link|menu|box|option|item))?$")
+FINDS = re.compile(r"^(?:find|look for|search for)(?: the word)? (.+?) (?:on|in) (?:this|the) (?:page|file|document)$")
+LOSES = re.compile(r"\b(?:delete|remove|send|pay|buy|order|purchase|checkout|submit|post|publish|uninstall|install|format|erase|reset|sign out|log out|discard|accept|agree|allow)\b")
+STARTS = re.compile(r"^(?!.*\b(?:not|never|don't|didn't|said|told|asked)\b).+? ((?:open|close|launch|start|maximize|minimize|search|find|play|mute|show|switch to|go to|write|type|press|click)\b.+)$")
+GREEDY = ("type", "search", "code", "text", "find")          # their words run on, so "and" does not end them
+SIZE = r"(maximize|minimize|full screen)"
+BIG = r"(?:big|bigger|large|larger|full|full size)"
 CALLED = re.compile(r"\b(?:[ao]r?[ck]?ta[vf]\w*(?: (?:x|us|ux|is|you))?|oct of you)\b")       # his name as the model may write it
 ENDS_HIM = re.compile(r"(?:quit|exit|close|shut down|turn off|terminate|kill|end|goodbye|bye)")
 POLITE = re.compile(r"\b(?:hello|hi|for me|right now|quickly|thank you|thanks|my friend|i want to|i need you to|go ahead and)\b")
@@ -197,7 +205,7 @@ class Commands:
     def __init__(self, app_index=None):
         self.apps = apps() if app_index is None else app_index
         self.fixed, self.memo, self.joined = {}, {}, 0
-        for table, kind in ((KEYS, "keys"), (RUN, "run"), (CLICKS, "click"), (CONTROL, "control")):
+        for table, kind in ((KEYS, "keys"), (RUN, "run"), (IN_APP, "here"), (CLICKS, "click"), (CONTROL, "control")):
             for phrases, v in table.items():
                 for p in phrases.split("|"):
                     if kind == "control":
@@ -229,7 +237,7 @@ class Commands:
             out |= dict.fromkeys(f"{v} {p}" for p in self.places)
         out |= dict.fromkeys(f"close {p}" for p in self.places if f"close {p}" not in self.fixed)
         for p, a in self.fixed.items():
-            if a.kind == "keys" and not a.ask:
+            if a.kind in ("keys", "here") and not a.ask:
                 out |= dict.fromkeys(f"{p} {n}" for n in ("twice", "three times", "five times"))
         return [re.sub(r"[^a-z' ]", "", p).strip() for p in out if re.fullmatch(r"[a-z' ]+", p)]
 
@@ -257,6 +265,10 @@ class Commands:
         """One spoken phrase -> Action or None."""
         if not t:
             return None
+        for rule, kind in ((CODE, "code"), (TEXT, "text")):
+            m = rule.match(t)
+            if m:
+                return Action(kind, "Write " + ("code" if kind == "code" else "text"), m[1])
         m = re.match(r"^(?:type|write|dictate) (.+)$", t)
         if m:
             return Action("type", "Type", m[1])
@@ -264,6 +276,13 @@ class Commands:
         if m:
             u = {"youtube": "https://www.youtube.com/results?search_query=", "wikipedia": "https://en.wikipedia.org/w/index.php?search="}
             return Action("search", f"Search {m[2]}", (u.get(m[1], "https://www.google.com/search?q="), m[2]))
+        m = FINDS.match(t)
+        if m:
+            return Action("find", f"Find {m[1]}", m[1])
+        m = PRESS.match(t)
+        k = keys(m[1]) if m and t not in self.fixed else None
+        if k:
+            return Action("keys", "Press " + m[1], k, ask=k in ((A, e.KEY_F4), (C, e.KEY_Q)))
         times = 1
         m = re.match(r"^(.+?) (\w+)(?: times?)?$", t)
         if m and (NUM.get(m[2], m[2]).isdigit()) and squash(m[1]) in {s for _, s, _ in self.sq_fixed}:
@@ -281,11 +300,48 @@ class Commands:
             p, ps = max((self._best(x, self.sq_places)[:2] for x in (m[1], re.sub(r" (?:tab|window|app)$", "", m[1]))), key=lambda r: r[1])
             if p and ps >= 90 and (best is None or ps >= best.score):
                 best = self.closing(p, ps)
+        m = NAMED.match(t)
+        if m and (best is None or best.score < 95) and len(m[1].split()) < 6 and m[1] not in ("it", "that", "this", "here", "there"):
+            return Action("press", "Click " + m[1], COUNT.get(m[1], m[1]), 95, bool(LOSES.search(m[1])))
         if best is None or best.score < self.ASK:
             return None
         if best.score < self.ACT:
             best.ask = True
         return best
+
+    def expand(self, t):
+        """"Maximize firefox" is two known commands: bring it to the front, then maximize."""
+        t = re.sub(r"\bmaximise", "maximize", re.sub(r"\bminimise", "minimize", t))
+        t = re.sub(r"^(?:minimize|hide) (?:everything|all|all the windows|all windows)$", "show desktop", t)
+        for rule, act in ((SIZE + r" (?:the |my )?(.+)", None), (r"make (?:the |my )?(.+?) " + BIG, "maximize"),
+                          (r"(?:put|move|snap)(?: the| my)? (.+?) (?:on|to|in)(?: the)? (left|right)(?: side| half)?(?: of the screen)?", "half")):
+            m = re.fullmatch(rule, t)
+            if not m:
+                continue
+            app, what = (m[2], m[1]) if act is None else (m[1], act if act != "half" else m[2] + " half")
+            p, score, _, _ = self._best(re.sub(r" (?:window|app)$", "", app), self.sq_places)
+            if app in ("this", "it", "this window", "window", "the window"):
+                return what
+            if p and score >= 88 and app not in ("text", "font", "page", "sound", "volume", "picture", "video", "music"):
+                return f"open {p[1].lower()} and {what}"
+        return t
+
+    def pieces(self, t):
+        """Splits at "and" and "then", but not inside words to type, search or write about."""
+        out = []
+        for part in re.split(r"\b(?:and then|then|and)\b", self.expand(t)):
+            part = self.expand(part.strip())
+            if out and self.expand("put " + part) != "put " + part:            # "... and files on the right"
+                part = self.expand("put " + part)
+            before = self.one(out[-1]) if out else None
+            now = self.one(part)
+            if before and before.kind in GREEDY and not (now and now.score >= 95):
+                out[-1] += " and " + part
+            elif " and " in part:                            # an expanded part
+                out += part.split(" and ")
+            else:
+                out.append(part)
+        return [p for p in out if p]
 
     def add(self, out, a):
         """"Go to youtube and search for piano" is one search on YouTube, not two actions."""
@@ -299,11 +355,12 @@ class Commands:
     def parse(self, text):
         """A sentence -> list of actions. 'open files and then volume up' gives two."""
         t, self.joined = clean(text), 0
-        whole = self.one(t)
-        if whole and (whole.score >= 95 or whole.kind in ("type", "search")):
+        parts = self.pieces(t)
+        whole = self.one(t) if len(parts) < 2 or parts == [t] else None
+        if whole and (whole.score >= 95 or whole.kind in GREEDY):
             return [whole]
         out = []
-        for part in re.split(r"\b(?:and then|then|and)\b", t):
+        for part in parts:
             a = self.one(part.strip())
             if a is None and out and out[-1].kind in ("app", "url"):      # "open files and firefox"
                 a = self.one("open " + part.strip())
@@ -311,10 +368,21 @@ class Commands:
                 self.add(out, a)
         return out or ([whole] if whole else [])
 
+    def order(self, text):
+        """After his name, words before the order are skipped, as in "I am done working, close the browser"."""
+        parts = self.pieces(clean(text))
+        for i, p in enumerate(parts):
+            m, a = STARTS.search(p), self.one(p)
+            b = self.one(m[1]) if m and not (a and a.score >= 90) else None
+            if b and b.score >= 90:
+                parts[i] = m[1]
+        return " and ".join(parts)
+
     def every(self, text):
         """Like parse(), but nothing unless every part of the sentence was understood."""
-        t, acts = clean(text), self.parse(text)
-        return acts if len(acts) + self.joined == len(re.split(r"\b(?:and then|then|and)\b", t)) or self.one(t) else []
+        t = clean(text)
+        acts = self.parse(t)
+        return acts if len(acts) + self.joined == len(self.pieces(t)) else []
 
     def exact(self, phrase):
         """A phrase from phrases() or ANSWERS -> its action, remembered after the first time."""
@@ -327,7 +395,7 @@ class Commands:
         grow into a different one. Then there is no need to wait for silence."""
         t = clean(text)
         a = self.one(t)
-        if not a or a.score < 100 or a.ask or a.kind in ("type", "search", "control", "click"):
+        if not a or a.score < 100 or a.ask or a.kind in (*GREEDY, "control", "click", "press"):
             return None
         s = squash(t)
         return None if any(x != s and x.startswith(s) for x in self.starts) else a

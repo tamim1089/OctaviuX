@@ -24,8 +24,9 @@ Everything runs on the laptop. No sound or picture is saved or sent anywhere.</p
     cd OctaviuX
     ./run.sh
 
-The first run installs the Python packages and downloads the speech models (about 610 MB). The illustrated guide is `docs/index.html`: open it in a browser after cloning. The math and measurements are under [Engineering](#engineering).
+The first run installs the Python packages and downloads the speech models (about 610 MB). If [ollama](https://ollama.com) is installed it also downloads a writing model (about 1 GB), which writes code and works out long orders. The illustrated guide is `docs/index.html`: open it in a browser after cloning. The math and measurements are under [Engineering](#engineering).
 
+    ./run.sh --ring          one pinch in place of finger counting
     ./run.sh --voice         voice only, camera off
     ./run.sh --hands         hands only, microphone off
     ./run.sh --dry-run       shows every action, does nothing
@@ -33,7 +34,38 @@ The first run installs the Python packages and downloads the speech models (abou
 
 ## How to use it
 
-A drawn hand drives the real program on a real GNOME desktop. Orange fingers are the raised ones that count.
+A drawn hand drives the real program on a real GNOME desktop. Orange fingers are the ones that count.
+
+### One pinch for everything
+
+    ./run.sh --ring
+
+This is the easier way to use your hand. There are no fingers to count and no strokes to make: you pinch, and the direction you pull decides what happens. With a 9 cm palm the settings ask for a pull of about 2 cm at any speed. A finger-count flick needs about 4.5 cm and has to be fast. To keep this mode, set `mode = "ring"` in `config.toml`.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/ring-click.gif" width="100%" alt="Click. Pinch once to start. Your hand moves the cursor, a quick pinch clicks."><br><b>Click.</b> Pinch once to start. Your hand moves the cursor, a quick pinch clicks.</td>
+<td width="50%" valign="top"><img src="docs/gif/ring-scroll.gif" width="100%" alt="Scroll. Pinch, pull up or down and hold. Pull further to go faster, let go to stop."><br><b>Scroll.</b> Pinch, pull up or down and hold. Pull further to go faster, let go to stop.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/ring-choose.gif" width="100%" alt="Choose. Hold the pinch still and the ring appears. Pull toward a choice and let go."><br><b>Choose.</b> Hold the pinch still and the ring appears. Pull toward a choice and let go.</td>
+<td width="50%" valign="top"><img src="docs/gif/ring-window.gif" width="100%" alt="Second ring. Wait on a choice that ends in "..." and the ring behind it opens."><br><b>Second ring.</b> Wait on a choice that ends in "..." and the ring behind it opens.</td>
+</tr>
+</table>
+
+| Pull | Does | Wait there for |
+|---|---|---|
+| no pull | click. Twice for a double click | the labels |
+| up, down | one page. Hold to scroll | |
+| left, right | back, forward | |
+| up left | grab. The next pinch drops it | |
+| up right | all windows | halves, full size, minimize, workspaces |
+| down left | next tab | new and close tab, copy, paste, volume |
+| down right | right click | middle click, and click with Ctrl, Shift or Super |
+
+You never have to wait for the labels. Once you know that back is to the left, pinch, pull left and let go. Come back to the middle to cancel. Your other hand has the window ring straight away, and pulling two pinched hands apart zooms.
+
+### Finger counting
 
 <table>
 <tr>
@@ -72,7 +104,7 @@ A drawn hand drives the real program on a real GNOME desktop. Orange fingers are
 
 ## Voice
 
-Say "Octavius" or "Octaviux" and he answers "Yes, my master". Commands also work without his name.
+Say "Octavius" or "Octaviux" and he answers "Yes, master". Commands also work without his name. After an order he says two words at most, and not more than once a minute.
 
 | To | Say |
 |---|---|
@@ -83,8 +115,12 @@ Say "Octavius" or "Octaviux" and he answers "Yes, my master". Commands also work
 | click | click, double click, right click, hold, drop |
 | click without a hand | show grid, a number, click |
 | edit | copy, paste, undo, select all, save |
-| write | type hello world |
-| search | search weather in Dubai |
+| write | type hello world, new line, delete this line |
+| place windows | maximize Firefox, put the calculator on the left and files on the right, minimize everything |
+| press things | click sign in, press the save button, press control shift P |
+| have code or text written | write a python function that sorts a list, write an email to my teacher that I am sick |
+| find | find budget on this page, search weather in Dubai |
+| give a long order | get my screen ready for coding with the editor on the left and the browser on the right |
 | sound and light | volume up three times, mute, brighter |
 | fix | wrong, again, stop |
 | in your own words | "make it louder", "get rid of this tab", "go to youtube and search for piano music" |
@@ -93,7 +129,9 @@ Say "Octavius" or "Octaviux" and he answers "Yes, my master". Commands also work
 | rest | stop listening, wake up |
 | end the program | quit, exit, goodbye Octavius, terminate yourself |
 
-A clear match runs at once. A close call shows up to three choices: say the number, or raise that many fingers and tap your thumb. Ordinary talk is ignored. Closing a window, locking, logging out, restarting and shutting down wait for "yes".
+A clear match runs at once. A close call shows up to three choices: say the number, or raise that many fingers and tap your thumb. Ordinary talk is ignored. Closing a window, locking, logging out, restarting and shutting down wait for "yes". So do buttons such as Delete, Send and Pay.
+
+The same words use the right keys for the app in front: "copy" in a terminal does not stop your program. Browsers, VS Code, Files, terminals and text editors each have their own commands, listed in `octaviux/apps.py`. Written code goes in where your cursor is. With no place to write in front, it becomes a file in `Documents/OctaviuX`. He never runs it.
 
 <details>
 <summary>All one-hand gestures as a table</summary>
@@ -142,7 +180,7 @@ The WebRTC canceller subtracts what the speakers play, and a second-order high-p
 y(t)=\frac1M\sum_{i=1}^{M}x_i(t),\qquad \Delta\mathrm{SNR}\le 10\log_{10}M\ \text{dB}
 ```
 
-Your voice arrives almost in step at every microphone and keeps its level. Noise that differs between them partly cancels. Noise removal is left out because it saved no extra commands (Table I).
+Your voice arrives almost in step at every microphone and keeps its level. Noise that differs between them partly cancels. Noise removal is left out because it saved no extra commands (Table II).
 
 ### II. Scoring the sound
 
@@ -158,7 +196,7 @@ Zero means that nothing explains the sound better than $`w`$. Both sums run over
 
 **Fig. 2.** "Open document viewer", recorded from the running code. The written text is wrong in (c), yet the phrase scores -0.5 in (d). "Open documents" leads until the word "viewer" begins.
 
-The 1,873 phrases on the test laptop share one letter tree of 23,663 nodes and 55,429 edges (the figures were drawn with an earlier list of 1,663). Edge $`e`$ leads from node $`s_e`$ to node $`n`$ and carries piece $`k_e`$. With $`\varnothing`$ for "no new piece", one pass per step finds every best path:
+The 2,176 phrases on the test laptop share one letter tree of 27,534 nodes and 64,902 edges (the figures were drawn with an earlier list of 1,663). Edge $`e`$ leads from node $`s_e`$ to node $`n`$ and carries piece $`k_e`$. With $`\varnothing`$ for "no new piece", one pass per step finds every best path:
 
 ```math
 \begin{aligned}
@@ -186,6 +224,18 @@ A short word has few steps in which to disagree with the sound, so it must fit m
 He acts before you stop talking when $`g_1>-4`$, $`g_1-g_2>6`$ and no longer phrase begins the same way. He must also hear the same match twice, 0.16 s apart. Otherwise he waits for silence: 320 ms after a clear match, 650 ms after an unclear one, 900 ms after an unfinished one such as "open".
 
 Orders in your own words go to a small sentence model, all-MiniLM-L6-v2. It turns a sentence into 384 numbers, and sentences with the same meaning get similar numbers. The order is the example with the largest cosine, 0.6 or more after his name and 0.8 or more without it. "Left" and "right" get similar numbers too, so opposites are also compared as words. Names of apps and sites are found first, anywhere in the sentence.
+
+An order takes the first route that understands all of it. Each route is slower than the one before:
+
+**TABLE I**
+
+| Route | Example | Time after the words are known |
+|---|---|---:|
+| rule: known phrases, app names, keys | put chrome on the left and the terminal on the right | 0.1 to 35 ms |
+| meaning: closest known example | turn it down a little | 16 to 43 ms |
+| language model on this laptop | i want to watch some funny cat videos | 1.1 to 2.3 s |
+
+Measured on 25 orders written for the test: 14 ended at a rule, 6 at the meaning model and 5 at the language model. The last route opens only after his name, and it acts on nothing itself. Like the planner in SayCan [8], it may only propose steps from a fixed list. It rewrites the order into short commands, each goes through the same parser as your own words, and if one step is unknown none of them run. Its first answer after a pause takes 8 to 15 s, because 1 GB is loaded from disk, so loading starts when you say his name.
 
 ### IV. From picture to hand
 
@@ -248,9 +298,31 @@ A word is understood after it was spoken, and by then the hand has moved. The cu
 
 With two hands, the first sets the place and the second sets what happens there [5]. For zoom, the distance $`D`$ between them gives one step per 0.07 of $`\ln(D/D_0)`$, which is a 7% change at any distance.
 
-### VII. What each choice was compared with
+### VII. Reading fewer pictures
 
-**TABLE I**
+One picture costs about the same in both hand modes, so the saving is in how many are read. A fist or an open hand controls nothing, so 10 pictures a second are enough until a finger changes. After 10 s with nobody in view, 5 small grey ones are enough.
+
+| In view | Before | Now | Pictures read each second |
+|---|---:|---:|---:|
+| pointing finger | 33% | 34% | 30 |
+| resting fist | 40% | 13% | 10 |
+| nobody, after 10 s | 11% | 6% | 5 |
+
+Share of one CPU core for the whole program without voice and without its small window. Measured over 5 s each on the test laptop, with prepared pictures in place of the camera.
+
+### VIII. The ring
+
+The ring is a marking menu [7]: the pull is the same with and without the labels, so slow use teaches fast use. In that study people made under 10% errors with 8 directions and 2 levels, using pen and mouse. The pinch uses the two thresholds of Fig. 4. With $`\theta`$ the direction of the pull and $`p`$ its length in palms, the choice is
+
+```math
+\text{way}=\Big\lfloor\frac{\theta}{45^\circ}+\tfrac12\Big\rfloor \bmod 8,\qquad p>0.22
+```
+
+The four straight ways are 5° wider, because hands hit them more easily, and the current way keeps 7° at its edges so that shaking does not switch it. While a scroll is held, its speed is $`6000\,\big(\tfrac{p-0.13}{0.9}\big)^{1.3}`$ wheel units per second, up to 6000. The cursor follows the knuckles, which hardly move in a pinch. On a simulated hand with shake of 1.5% of a palm, all 288 pulls (8 ways, 12 shake patterns, 3 hand shapes) gave the right choice.
+
+### IX. What each choice was compared with
+
+**TABLE II**
 
 | Stage | Used | Compared with | Used | Other |
 |---|---|---|---:|---:|
@@ -275,17 +347,20 @@ The microphone rows come from a simulated room with noise 0 to 10 dB below speec
 [3] G. Casiez, N. Roussel and D. Vogel, "1 € filter," *CHI*, 2012. [doi](https://doi.org/10.1145/2207676.2208639)<br>
 [4] R. A. Bolt, "Put-that-there," *SIGGRAPH*, 1980. [doi](https://doi.org/10.1145/800250.807503)<br>
 [5] Y. Guiard, "Asymmetric division of labor in human skilled bimanual action," *J. Motor Behavior*, 1987. [doi](https://doi.org/10.1080/00222895.1987.10735426)<br>
-[6] A. Andrusenko et al., "Fast context-biasing for CTC and transducer ASR models with CTC-based word spotter," 2024. The phrase scoring follows it. [arXiv](https://arxiv.org/abs/2406.07096)
+[6] A. Andrusenko et al., "Fast context-biasing for CTC and transducer ASR models with CTC-based word spotter," 2024. The phrase scoring follows it. [arXiv](https://arxiv.org/abs/2406.07096)<br>
+[7] G. Kurtenbach and W. Buxton, "The limits of expert performance using hierarchic marking menus," *CHI*, 1993. [doi](https://doi.org/10.1145/169059.169426)<br>
+[8] M. Ahn et al., "Do as I can, not as I say: Grounding language in robotic affordances," 2022. [arXiv](https://arxiv.org/abs/2204.01691)
 
 ## Tests
 
     .venv/bin/python tests/test_gestures.py
+    .venv/bin/python tests/test_ring.py
     .venv/bin/python tests/test_voice.py
 
 ## Contributing
 
-Found something that goes wrong? Open an [issue](https://github.com/tamim1089/OctaviuX/issues) with the last lines of `./run.sh --stats`. For a pull request, run both tests first. A new gesture needs a finger count, a motion and a test in `tests/test_gestures.py`.
+Found something that goes wrong? Open an [issue](https://github.com/tamim1089/OctaviuX/issues) with the last lines of `./run.sh --stats`. For a pull request, run all three tests first. A new gesture needs a finger count, a motion and a test in `tests/test_gestures.py`.
 
 ## Credits
 
-Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). Meaning model: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache 2.0). His voice: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. The drawing in the banner shows a tracked hand, the loudness of that word, 20 of the commands as a letter tree, and a simulated shaky cursor path (red) with its filtered version (black). Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).
+Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). Meaning model: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache 2.0). Writing model: [Qwen2.5-Coder 1.5B](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) (Apache 2.0). His voice: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. The drawing in the banner shows a tracked hand, the loudness of that word, 20 of the commands as a letter tree, and a simulated shaky cursor path (red) with its filtered version (black). Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).

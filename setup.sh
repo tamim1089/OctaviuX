@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the Python packages and downloads the speech models (about 610 MB). Safe to run again.
+# Installs the Python packages and downloads the models (about 610 MB, and 1 GB more with ollama). Safe to run again.
 set -e
 cd "$(dirname "$0")"
 if [ ! -x .venv/bin/python ]; then
@@ -26,6 +26,15 @@ mkdir -p models/meaning
 hf=https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main
 [ -f models/meaning/model.onnx ] || curl -fL "$hf/onnx/model_quantized.onnx" -o models/meaning/model.onnx
 [ -f models/meaning/vocab.txt ] || curl -fL "$hf/vocab.txt" -o models/meaning/vocab.txt
+if command -v ollama >/dev/null; then       # optional: writes code and texts, and works out long orders (about 1 GB)
+    if [ ! -d models/llm/manifests ]; then
+        export OLLAMA_HOST=127.0.0.1:11539 OLLAMA_MODELS="$PWD/models/llm"
+        ollama serve >/dev/null 2>&1 & server=$!
+        sleep 2
+        ollama pull qwen2.5-coder:1.5b || echo "The writing model did not download. Everything else works without it."
+        kill $server
+    fi
+else echo "To let him write code and long orders, install ollama from https://ollama.com and run ./setup.sh again."; fi
 sha256sum --quiet -c models/speech.sha256 && echo "Models are complete."
 
 [ -w /dev/uinput ] || echo 'One more step, so it may move the mouse. Run this, then log out and in:

@@ -15,6 +15,7 @@ calm = 1.0           # how strongly the cursor adapts to the shake it measures. 
 glide = 0.004        # s, smoothing between camera frames
 
 [gesture]
+mode = "fingers"     # "fingers", or "ring": one pinch for everything. ./run.sh --ring does it once
 second_hand = true   # the other hand clicks, adds Ctrl or Shift, and makes shortcuts
 lost_s = 0.30        # hand gone this long = let go of everything
 min_palm = 0.05      # ignore hands smaller than this share of the picture width
@@ -41,6 +42,14 @@ zoom_start = 0.12    # open hand must grow or shrink this much (0.12 = 12%) to s
 zoom_step = 0.07     # size change per zoom notch
 zoom_still = 1.5     # palm lengths/s: sideways waving faster than this never zooms
 
+[ring]               # only for mode = "ring". Distances in palm lengths (about 9 cm)
+travel = 1.6         # hand travel that crosses the whole screen
+pull = 0.22          # pull a pinch this far to choose. About 2 cm
+show_s = 0.4         # s, hold a pinch this long to see the ring, or to open the ring behind a choice
+roll_s = 0.25        # s, hold a pull up or down this long to scroll smoothly. Shorter moves one page
+roll_full = 0.9      # pull this far for full scroll speed
+roll_max = 6000      # wheel units/s at full speed. 120 = one notch
+
 [camera]
 device = 0
 width = 1280
@@ -48,7 +57,7 @@ height = 720
 threads = 1          # CPU threads for the hand models. 2 is 2 ms faster but uses more CPU
 
 [voice]
-replies = true         # he answers out loud: "Yes, my master."
+replies = true         # he answers out loud, two words at most, once a minute at most after orders
 threads = 4            # CPU threads while you speak. It uses almost nothing while you are quiet
 echo_cancel = true     # subtract the laptop's own sound from the microphone
 second_opinion = true  # larger model for dictation and unclear words. Uses about 0.7 GB of memory

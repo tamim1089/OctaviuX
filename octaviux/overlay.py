@@ -43,6 +43,7 @@ class Overlay:
         self.depth = s.root_depth
         self.margin, self.font, self.big = margin, font(17), font(19)
         self.box, self.lines = None, None
+        self.wheel, self.view = None, None
 
     def _window(self, x, y, w, h):
         s = self.d.screen()
@@ -79,6 +80,36 @@ class Overlay:
                                     self.size[1] - self.H - self.BAR - 2 * self.margin - h + 8, w, h)
             self.box.map()
             self._put(self.box, im)
+        self.d.flush()
+
+    def ring(self, view):
+        """Eight labels around the cursor while a pinch is held. view: (cursor, {way: name}, chosen way) or None."""
+        if view == self.view:
+            return
+        self.view = view
+        if self.wheel:
+            self.wheel.destroy()
+            self.wheel = None
+        if view:
+            (cx, cy), names, hot = view
+            W, H, h = 560, 300, 40
+            x = int(min(max(cx - W / 2, 0), self.size[0] - W))
+            y = int(min(max(cy - H / 2, 0), self.size[1] - H))
+            im, chips = Image.new("RGB", (W, H), PAPER[::-1]), [(W // 2 - 7, H // 2 - 7, 14, 14)]
+            d = ImageDraw.Draw(im)
+            d.rectangle((W // 2 - 7, H // 2 - 7, W // 2 + 7, H // 2 + 7), fill=(PAPER if hot else ACCENT)[::-1])
+            for way, name in names.items():
+                w = int(self.font.getlength(name)) + 24
+                sx, sy = ("right" in way) - ("left" in way), ("down" in way) - ("up" in way)
+                px = W // 2 + sx * (76 if sx and not sy else 60) - (w if sx < 0 else 0 if sx > 0 else w // 2)
+                py = H // 2 + sy * (62 if sx else 118) - h // 2
+                d.rectangle((px, py, px + w, py + h), fill=(ACCENT if way == hot else PAPER)[::-1])
+                d.text((px + w // 2, py + h // 2), name, font=self.font, fill=(PAPER if way == hot else INK)[::-1], anchor="mm")
+                chips.append((px, py, w, h))
+            self.wheel = self._window(x, y, W, H)
+            self.wheel.shape_rectangles(shape.SO.Set, shape.SK.Bounding, X.Unsorted, 0, 0, chips)
+            self.wheel.map()
+            self._put(self.wheel, im)
         self.d.flush()
 
     def strip(self, label, level, busy):

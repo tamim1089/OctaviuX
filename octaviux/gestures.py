@@ -202,11 +202,39 @@ class Gestures:
     def frame(self, hand, size, t, now):
         """size: picture (w, h). t: when the picture was taken. now: current time."""
         c, s = self.cfg, Shape(hand)
-        w, h = size
-        kx, ky = s.knuckles
+        (w, h), (kx, ky) = size, s.knuckles
         inside = 0 <= kx < w and 0 <= ky < h
         if s.palm < c["min_palm"] * w or not inside:
             return self.lost(now)      # too far away, or guessed outside the picture
+        x, y, step = self._track(s, s.anchor, w, t, now)
+        r = self._gap(s)
+        self.closing = r < 9 and self.last_gap - r > c["closing"]   # thumb and finger are coming together
+        self.last_gap = r
+        if self._pinch(s, x, y, t, now):
+            return
+        self._settle(s, now)
+        if self.count == 1:
+            self._move(s, x, y, t, now)
+        elif self.pair:
+            apart = math.hypot(self.pos[0] / self.scale - self.two.pos[0], self.pos[1] / self.scale - self.two.pos[1]) / self.palm
+            self._zoom(max(apart, 0.3), now, 9.0)
+        elif self.count == 2:
+            self._scroll(step, now)
+        elif self.count == 3:
+            self._flick(self.pos, t, now)
+        elif self.count == 4:
+            self._zoom(self.palm, now, c["zoom_still"])
+
+    def resting(self):
+        """How many pictures in a row can be spared: a fist or an open hand controls nothing, so 10 a second are enough.
+        The first picture that shows a change brings back full speed."""
+        two = self.two
+        still = self.count in (0, 4) and self.cand is None and self.button is None and not self.ctrl and self.speed < 2
+        return 3 if still and (two is None or two.count in (0, 4) and two.cand is None and not two.closed) else 1
+
+    def _track(self, s, point, w, t, now):
+        """Where the hand is and how fast it moves. Returns the point that steers the cursor, in screen px, and the last step."""
+        c, (kx, ky) = self.cfg, s.knuckles
         gap = None if self.seen is None else t - self.last_t
         self.seen, self.last_t = now, t
 
@@ -218,7 +246,6 @@ class Gestures:
                 self.p.lift()
         k = self.scale
         pos = ((w - kx) * k, ky * k)   # mirrored, so your right is the screen's right
-        x, y = (w - s.anchor[0]) * k, s.anchor[1] * k
         if self.pos is not None and gap:
             vx, vy = (pos[0] - self.pos[0]) / gap, (pos[1] - self.pos[1]) / gap
             self.vel = (self.vel[0] + 0.6 * (vx - self.vel[0]), self.vel[1] + 0.6 * (vy - self.vel[1]))
@@ -227,24 +254,7 @@ class Gestures:
             self.vel, step = (0.0, 0.0), (0.0, 0.0)
         self.pos = pos
         self.speed = math.hypot(*self.vel) / (k * self.palm)
-
-        r = self._gap(s)
-        self.closing = r < 9 and self.last_gap - r > c["closing"]   # thumb and finger are coming together
-        self.last_gap = r
-        if self._pinch(s, x, y, t, now):
-            return
-        self._settle(s, now)
-        if self.count == 1:
-            self._move(s, x, y, t, now)
-        elif self.pair:
-            apart = math.hypot(self.pos[0] / k - self.two.pos[0], self.pos[1] / k - self.two.pos[1]) / self.palm
-            self._zoom(max(apart, 0.3), now, 9.0)
-        elif self.count == 2:
-            self._scroll(step, now)
-        elif self.count == 3:
-            self._flick(pos, t, now)
-        elif self.count == 4:
-            self._zoom(self.palm, now, c["zoom_still"])
+        return (w - point[0]) * k, point[1] * k, step
 
     # ---- finger count ----------------------------------------------
     def _settle(self, s, now):

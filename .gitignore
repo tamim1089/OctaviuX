@@ -2,3 +2,4 @@
 __pycache__/
 models/speech/
 models/meaning/
+models/llm/

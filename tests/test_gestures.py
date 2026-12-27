@@ -351,6 +351,21 @@ def test_voice_click_lands_where_the_hand_pointed_when_it_was_said():
     assert np.hypot(*np.subtract(r.out.where(said + 0.03), at)) < 15
 
 
+def test_resting_hand_is_read_less_often():
+    for start in (0, 4):                                    # a fist and an open hand control nothing
+        r = Rig()
+        r.show(start, 0.6)
+        assert r.g.resting() == 3
+        r.show(1, FRAME)                                    # the first picture of a raised finger
+        assert r.g.resting() == 1
+        r.show(1, 0.5)
+        assert r.g.count == 1 and r.g.resting() == 1
+    r = Rig()
+    r.show(0, 0.5)
+    r.show(0, 0.12, to=[1000, 360])                         # a fist that moves fast is followed closely
+    assert r.g.resting() == 1
+
+
 def test_second_hand_leaving_lets_go():
     r = two(1)
     r.both(1, 1, 0.2, pinch2=True)
