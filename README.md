@@ -24,7 +24,7 @@ Everything runs on the laptop. No sound or picture is saved or sent anywhere.</p
     cd OctaviuX
     ./run.sh
 
-The first run installs the Python packages and downloads the speech models (about 590 MB). The illustrated guide is `docs/index.html`: open it in a browser after cloning. The math and measurements are under [Engineering](#engineering).
+The first run installs the Python packages and downloads the speech models (about 610 MB). The illustrated guide is `docs/index.html`: open it in a browser after cloning. The math and measurements are under [Engineering](#engineering).
 
     ./run.sh --voice         voice only, camera off
     ./run.sh --hands         hands only, microphone off
