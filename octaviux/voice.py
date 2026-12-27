@@ -78,6 +78,7 @@ class Voice:
         self.label, self.level = "Listening", 0.0
         self.card, self.options, self.until = [], [], 0.0    # the open question
         self.heard, self.said, self.after, self.over = "", "", 0.0, False
+        self.room = deque([False] * 200, maxlen=200)        # was there speech, over the last 6.4 s
         self.awake, self.running = True, True
         self.quit = float("inf")                            # when to end the program, set by "terminate yourself"
         self.last, self.last_t, self.last_alt = None, 0.0, []
@@ -136,8 +137,29 @@ class Voice:
             except queue.Full:
                 pass
 
+    @staticmethod
+    def near(y):
+        """Loudness of a block in dB with the low notes turned down. Voices through a wall or across the
+        room have few high notes, so yours stands out more."""
+        return 10 * float(np.log10((np.diff(y) ** 2).mean() + 1e-12))
+
+    def far(self, loud):
+        """Below this loudness it is the room and not you. The limit is low, so soft endings of words stay in.
+        When something has talked for most of the last 6 s, that is the room, and the limit goes up."""
+        return sorted(loud)[-3:][0] - (14 if sum(self.room) > 0.6 * len(self.room) else 22)
+
+    def yours(self, clip, loud):
+        """The last stretch of your speech, without the far-off talk before it."""
+        far, start, run = self.far(loud), 0, 0
+        for i, v in enumerate(loud):
+            run = run + 1 if v < far else 0
+            if run >= 19:                                   # 0.6 s of only the room
+                start = i - 8                               # keep 0.3 s, the first sound of a word is weak
+        return np.concatenate(clip[start:] if start < len(clip) - 9 else clip)
+
     def _listen(self):
         before, clip = deque(maxlen=12), []                 # 0.4 s kept from before the first word
+        loud = deque(maxlen=12)
         quiet = spoke = 0
         tried = 0.0
         guess = None
@@ -147,12 +169,17 @@ class Voice:
             y = x[self.mic.live()].mean(0)                  # you sit in front, so your voice adds up here
             self.level = self.mic.level
             now = time.monotonic()
+            loud.append(self.near(y))
+            self.room.append(talking)
+            if clip and talking and max(list(loud)[-4:]) < self.far(loud):
+                talking = False                             # you stopped, only the room goes on
             if self.options and now > self.until:
                 self._close("Listening")
             if not clip:
                 before.append(y)
                 if talking:
                     clip, quiet, spoke, guess, tried = list(before), 0, 0, None, now
+                    loud = deque(loud, maxlen=400)
                     self.sure_of = ""
                     self.over = self.reply.talking()        # this may be his own voice from the speakers
                     if self.options:
@@ -165,21 +192,21 @@ class Voice:
             late = self.sound.qsize() > 3                   # behind: catch up before thinking again
             if talking and now - tried > 0.16 and spoke > 8 and len(clip) < 110 and not late:
                 tried = now
-                guess = self.think(np.concatenate(clip))
+                guess = self.think(self.yours(clip, loud))
                 if self.early(guess):                       # certain already: no need to wait for silence
-                    self.decide(guess, np.concatenate(clip), now)
+                    self.decide(guess, self.yours(clip, loud), now)
                     self.after = now + 0.7                  # the end of the last word is still coming in
                     before.clear()
-                    clip = []
+                    clip, loud = [], deque(maxlen=12)
                 continue
             if quiet == 3:                                  # 0.1 s of silence: read the whole thing once
-                guess = self.think(np.concatenate(clip))
+                guess = self.think(self.yours(clip, loud))
             if guess and ms >= self.wait(guess) or len(clip) > 375:
                 if quiet > 3 and guess is None:
-                    guess = self.think(np.concatenate(clip))
-                self.decide(guess or self.think(np.concatenate(clip)), np.concatenate(clip), now - ms / 1000)
+                    guess = self.think(self.yours(clip, loud))
+                self.decide(guess or self.think(self.yours(clip, loud)), self.yours(clip, loud), now - ms / 1000)
                 before.clear()
-                clip = []
+                clip, loud = [], deque(maxlen=12)
 
     def open_question(self):
         """True when short answers such as "no" or "two" make sense."""

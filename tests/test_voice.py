@@ -1,6 +1,8 @@
 """Checks what a sentence turns into and when he must stay quiet. No microphone or models needed.
 Run: .venv/bin/python tests/test_voice.py"""
 import sys
+
+import numpy as np
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -86,6 +88,18 @@ def test_his_lines_are_16_bit():
     for f in files:
         b = f.read_bytes()[:22]
         assert ((b[20] & 1) << 4 | b[21] >> 4) + 1 == 16, f.name
+
+
+def test_far_off_talk_is_cut_from_the_front():
+    from octaviux.voice import Voice
+    v = Voice.__new__(Voice)
+    rng = np.random.default_rng(0)
+    room, you = [[rng.normal(0, a, 512).astype(np.float32) for _ in range(n)] for a, n in ((0.003, 60), (0.05, 30))]
+    clip = room + you
+    v.room = [True] * 200                                   # somebody in the room never stops talking
+    assert 30 * 512 <= len(v.yours(clip, [v.near(b) for b in clip])) <= 40 * 512
+    v.room = [False] * 200
+    assert len(v.yours(you, [v.near(b) for b in you])) == 30 * 512
 
 
 def test_every_phrase_has_an_action():
