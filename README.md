@@ -88,6 +88,7 @@ Say "Octavius" or "Octaviux" and he answers "Yes, my master". Commands also work
 | sound and light | volume up three times, mute, brighter |
 | fix | wrong, again, stop |
 | rest | stop listening, wake up |
+| end the program | terminate yourself |
 
 A clear match runs at once. A close call shows up to three choices: say the number, or raise that many fingers and tap your thumb. Ordinary talk is ignored. Closing a window, locking, logging out, restarting and shutting down wait for "yes".
 

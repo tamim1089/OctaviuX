@@ -75,6 +75,7 @@ class Voice:
         self.card, self.options, self.until = [], [], 0.0    # the open question
         self.heard, self.said, self.after, self.over = "", "", 0.0, False
         self.awake, self.running = True, True
+        self.quit = float("inf")                            # when to end the program, set by "terminate yourself"
         self.last, self.last_t, self.last_alt = None, 0.0, []
         self.held, self.roll = False, 0.0
         self.todo = queue.Queue(maxsize=8)
@@ -228,8 +229,8 @@ class Voice:
         first = top[0] if top else None
         gap = first[2] if first else -99.0
         if not self.awake:
-            if first and first[1].arg in ("wake", "name") and gap > c["act"]:
-                self.control("wake")
+            if first and first[1].arg in ("wake", "name", "quit") and gap > c["act"]:
+                self.control("quit" if first[1].arg == "quit" else "wake")
             return
         known = self.learned.get(squash(t))
         if known and self.cmd.exact(known):
@@ -382,6 +383,11 @@ class Voice:
         elif w == "grid" and self.grid:
             self.move(*self.grid.show())
             self.label = "Say a number, then click"
+        elif w == "quit":
+            self.stop()                                     # nothing may stay held or keep scrolling while he says goodbye
+            self._close("Goodbye")
+            self.reply("quit")
+            self.quit = time.monotonic() + 2.4              # time to finish the sentence
         elif w in ("sleep", "wake"):
             self.awake = w == "wake"
             self.reply(w)

@@ -57,7 +57,7 @@ def voice_only(a, cfg, dev, ov):
         print('OctaviuX is listening. Say "open files" or "what can I say". Ctrl+C stops it.', flush=True)
     start = time.monotonic()
     try:
-        while v and (not a.seconds or time.monotonic() - start < a.seconds):
+        while v and time.monotonic() < v.quit and (not a.seconds or time.monotonic() - start < a.seconds):
             time.sleep(0.066)
             if ov:
                 ov.strip(v.label, v.level, bool(v.options))
@@ -133,7 +133,7 @@ def main():
         tick = now
 
     try:
-        while not a.seconds or time.monotonic() - start < a.seconds:
+        while (not voice or time.monotonic() < voice.quit) and (not a.seconds or time.monotonic() - start < a.seconds):
             if not cam.grab():
                 bad += 1
                 g.lost(time.monotonic())
@@ -207,4 +207,5 @@ def main():
         print("OctaviuX is off.")
 
 
-main()
+if __name__ == "__main__":
+    main()

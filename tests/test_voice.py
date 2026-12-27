@@ -38,6 +38,14 @@ def test_risky_actions_ask_first():
         assert c.parse(t)[0].ask, t
 
 
+def test_he_ends_himself_and_never_the_laptop():
+    for t in ("terminate yourself", "Octavius, terminate yourself.", "turn yourself off", "please shut yourself down"):
+        a = c.parse(after_name(t) or t)[0]
+        assert (a.kind, a.arg) == ("control", "quit"), t
+    a = c.parse("shut down")[0]
+    assert a.ask and a.arg != "quit"
+
+
 def test_his_name_and_polite_words():
     assert after_name("Hello, Octavios. Lunch Chrome for me.") == "launch chrome"     # heard from a real person
     assert after_name("Open files, Octaviux") == "open files"
