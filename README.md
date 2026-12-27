@@ -16,7 +16,7 @@ Everything runs on the laptop. No sound or picture is saved or sent anywhere.</p
 <img src="docs/logo/badge-local.svg" height="22" alt="Speech and vision on the laptop">
 </p>
 
-<p align="center"><a href="#start">Start</a> · <a href="#how-to-use-it">How to use it</a> · <a href="#voice">Voice</a> · <a href="#two-hands">Two hands</a> · <a href="#engineering">Engineering</a> · <a href="#limits">Limits</a></p>
+<p align="center"><a href="#start">Start</a> · <a href="#how-to-use-it">How to use it</a> · <a href="#voice">Voice</a> · <a href="#two-hands">Two hands</a> · <a href="#engineering">Engineering</a></p>
 
 ## Start
 
@@ -260,13 +260,6 @@ The microphone rows come from a simulated room with noise 0 to 10 dB below speec
 [4] R. A. Bolt, "Put-that-there," *SIGGRAPH*, 1980. [doi](https://doi.org/10.1145/800250.807503)<br>
 [5] Y. Guiard, "Asymmetric division of labor in human skilled bimanual action," *J. Motor Behavior*, 1987. [doi](https://doi.org/10.1080/00222895.1987.10735426)<br>
 [6] A. Andrusenko et al., "Fast context-biasing for CTC and transducer ASR models with CTC-based word spotter," 2024. The phrase scoring follows it. [arXiv](https://arxiv.org/abs/2406.07096)
-
-## Limits
-
-- English only, US keyboard layout, one screen.
-- The voice was tested with computer-made voices and the gestures with a scripted hand. Nobody has tested it with a range of real people yet.
-- Above about 1.2 m/s the hand blurs and tracking drops out until it slows (simulated).
-- In a terminal, "copy" sends Ctrl+C, which stops a running program.
 
 ## Tests
 
