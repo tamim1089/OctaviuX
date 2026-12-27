@@ -1,6 +1,24 @@
-# OctaviuX
+<h1 align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
+<img src="docs/logo/logo-light.svg" width="460" alt="OctaviuX">
+</picture>
+</h1>
 
-Control the GNOME desktop with your voice, one hand, two hands, or all together. Everything runs on the laptop. No sound or picture is saved or sent anywhere.
+<p align="center">Control the GNOME desktop with your voice, one hand, two hands, or all together.<br>
+Everything runs on the laptop. No sound or picture is saved or sent anywhere.</p>
+
+<p align="center">
+<img src="https://img.shields.io/badge/Ubuntu-24.04-e5432a?style=flat-square&labelColor=3a332c&color=e5432a" alt="Ubuntu 24.04">
+<img src="https://img.shields.io/badge/GNOME-46_on_Wayland-e5432a?style=flat-square&labelColor=3a332c&color=e5432a" alt="GNOME 46 on Wayland">
+<img src="https://img.shields.io/badge/Python-3.12-e5432a?style=flat-square&labelColor=3a332c&color=e5432a" alt="Python 3.12">
+<img src="https://img.shields.io/github/last-commit/tamim1089/OctaviuX?style=flat-square&labelColor=3a332c&color=e5432a" alt="Last commit">
+<img src="https://img.shields.io/github/stars/tamim1089/OctaviuX?style=flat-square&labelColor=3a332c&color=e5432a" alt="Stars">
+</p>
+
+<p align="center"><a href="#start">Start</a> · <a href="#how-to-use-it">How to use it</a> · <a href="#voice">Voice</a> · <a href="#two-hands">Two hands</a> · <a href="#engineering">Engineering</a> · <a href="#limits">Limits</a></p>
+
+## Start
 
     git clone https://github.com/tamim1089/OctaviuX.git
     cd OctaviuX
@@ -12,6 +30,45 @@ The first run installs the Python packages and downloads the speech models (abou
     ./run.sh --hands         hands only, microphone off
     ./run.sh --dry-run       shows every action, does nothing
     ./run.sh --stats         prints speed, CPU and what was heard
+
+## How to use it
+
+A drawn hand drives the real program on a real GNOME desktop. Red fingers are the ones that count.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/move.gif" width="100%" alt="Move. One finger moves the cursor."><br><b>Move.</b> One finger moves the cursor.</td>
+<td width="50%" valign="top"><img src="docs/gif/click.gif" width="100%" alt="Click. One finger up, tap your thumb against it."><br><b>Click.</b> One finger up, tap your thumb against it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/double.gif" width="100%" alt="Double click. Two quick taps open the folder."><br><b>Double click.</b> Two quick taps open the folder.</td>
+<td width="50%" valign="top"><img src="docs/gif/drag.gif" width="100%" alt="Drag. Keep the thumb closed, move, then open it."><br><b>Drag.</b> Keep the thumb closed, move, then open it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/right.gif" width="100%" alt="Right click. Two fingers up, tap your thumb."><br><b>Right click.</b> Two fingers up, tap your thumb.</td>
+<td width="50%" valign="top"><img src="docs/gif/scroll.gif" width="100%" alt="Scroll. Two fingers up, move your hand up or down. A quick stroke keeps the page rolling."><br><b>Scroll.</b> Two fingers up, move your hand up or down. A quick stroke keeps the page rolling.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/zoom.gif" width="100%" alt="Zoom. Open hand, push toward the screen or pull back."><br><b>Zoom.</b> Open hand, push toward the screen or pull back.</td>
+<td width="50%" valign="top"><img src="docs/gif/rest.gif" width="100%" alt="Rest. An open hand or a fist does nothing."><br><b>Rest.</b> An open hand or a fist does nothing.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/workspace.gif" width="100%" alt="Workspaces. Three fingers up, flick left or right."><br><b>Workspaces.</b> Three fingers up, flick left or right.</td>
+<td width="50%" valign="top"><img src="docs/gif/overview.gif" width="100%" alt="Overview. Three fingers up, flick up."><br><b>Overview.</b> Three fingers up, flick up.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/desktop.gif" width="100%" alt="Show desktop. Three fingers up, flick down."><br><b>Show desktop.</b> Three fingers up, flick down.</td>
+<td width="50%" valign="top"><img src="docs/gif/middle.gif" width="100%" alt="Middle click. Three fingers up, tap your thumb. Here it opens a folder in a new tab."><br><b>Middle click.</b> Three fingers up, tap your thumb. Here it opens a folder in a new tab.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/two-click.gif" width="100%" alt="Steady click, two hands. The first hand points, the second one taps."><br><b>Steady click, two hands.</b> The first hand points, the second one taps.</td>
+<td width="50%" valign="top"><img src="docs/gif/two-ctrl.gif" width="100%" alt="Select several, two hands. The second hand shows one finger, which adds Ctrl to each click."><br><b>Select several, two hands.</b> The second hand shows one finger, which adds Ctrl to each click.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/gif/two-zoom.gif" width="100%" alt="Zoom, two hands. Two fingers on both hands. Pull apart to zoom in, bring together to zoom out."><br><b>Zoom, two hands.</b> Two fingers on both hands. Pull apart to zoom in, bring together to zoom out.</td>
+<td width="50%" valign="top"><img src="docs/gif/two-window.gif" width="100%" alt="Place a window, two hands. Three fingers on the second hand. Stroke right for half the screen, up for all of it."><br><b>Place a window, two hands.</b> Three fingers on the second hand. Stroke right for half the screen, up for all of it.</td>
+</tr>
+</table>
 
 ## Voice
 
@@ -34,7 +91,8 @@ Say "Octavius" or "Octaviux" and he answers "Yes, my master". Commands also work
 
 A clear match runs at once. A close call shows up to three choices: say the number, or raise that many fingers and tap your thumb. Ordinary talk is ignored. Closing a window, locking, logging out, restarting and shutting down wait for "yes".
 
-## One hand
+<details>
+<summary>All one-hand gestures as a table</summary>
 
 | Fingers | Motion | What happens |
 |---|---|---|
@@ -47,6 +105,8 @@ A clear match runs at once. A close call shows up to three choices: say the numb
 | 3 | tap thumb to fingers | middle click |
 | open hand | push or pull | zoom |
 | open hand or fist | anything else | rest, nothing happens |
+
+</details>
 
 ## Two hands
 
@@ -213,6 +273,10 @@ The microphone rows come from a simulated room with noise 0 to 10 dB below speec
     .venv/bin/python tests/test_gestures.py
     .venv/bin/python tests/test_voice.py
 
+## Contributing
+
+Found something that goes wrong? Open an [issue](https://github.com/tamim1089/OctaviuX/issues) with the last lines of `./run.sh --stats`. For a pull request, run both tests first. A new gesture needs a finger count, a motion and a test in `tests/test_gestures.py`.
+
 ## Credits
 
-Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). His voice: [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on LibriTTS-R (CC BY 4.0).
+Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). His voice: [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on LibriTTS-R (CC BY 4.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).
