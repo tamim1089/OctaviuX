@@ -1,0 +1,49 @@
+"""Checks what a sentence turns into and when he must stay quiet. No microphone or models needed.
+Run: .venv/bin/python tests/test_voice.py"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from octaviux.commands import ANSWERS, NAMES, REVERSE, Commands
+
+c = Commands()
+
+
+def names(text): return [a.name for a in c.parse(text)]
+
+
+def test_commands():
+    assert names("next workspace") == ["Next workspace"]
+    assert names("Please copy that.") == ["Copy"]
+    assert c.parse("volume up three times")[0].times == 3
+    assert c.parse("type hello world")[0].arg.lower() == "hello world"
+
+
+def test_two_commands_run_in_order():
+    assert names("new tab and paste") == ["New tab", "Paste"]
+
+
+def test_ordinary_talk_does_nothing():
+    for t in ("i think we should eat now", "she wants to save money for the summer", "he cut the paper in half"):
+        assert not c.parse(t), t
+
+
+def test_risky_actions_ask_first():
+    for t in ("close window", "shut down", "restart", "log out", "lock the screen"):
+        assert c.parse(t)[0].ask, t
+
+
+def test_every_phrase_has_an_action():
+    assert all(c.exact(p) for p in c.phrases() + ANSWERS + NAMES)
+
+
+def test_every_undo_exists():
+    known = {a.name for a in c.fixed.values()}
+    assert not [k for k in REVERSE if k not in known], [k for k in REVERSE if k not in known]
+    assert not [k for k in REVERSE.values() if k not in known], [k for k in REVERSE.values() if k not in known]
+
+
+for name, f in list(globals().items()):
+    if name.startswith("test_"):
+        f()
+        print("pass ", name[5:].replace("_", " "))

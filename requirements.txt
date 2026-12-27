@@ -1,0 +1,11 @@
+openvino==2026.5.1
+numpy
+opencv-python-headless
+evdev-binary
+python-xlib
+sherpa-onnx
+onnxruntime
+kaldi-native-fbank
+rapidfuzz
+scipy
+pillow

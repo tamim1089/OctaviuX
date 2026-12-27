@@ -1,0 +1,54 @@
+# OctaviuX settings. Change a number, restart OctaviuX. Distances are in palm lengths (about 9 cm).
+
+[pointer]
+travel = 2.2         # hand travel that crosses the whole screen. Lower = faster cursor
+slow_gain = 0.4      # share of slow hand movement that reaches the cursor. Lower = finer control
+slow_speed = 150     # screen px/s: at or below this the slow gain applies
+fast_speed = 1100    # screen px/s: at or above this the cursor follows the hand fully
+recover_px = 400     # how quickly a fast move closes the gap that slow moves opened
+mincut = 0.9         # Hz. Lower = steadier when still, slightly slower
+beta = 0.006         # Higher = less lag when fast
+lead = 0.85          # share of the delay to predict away. Higher = snappier, may overshoot
+max_lead = 0.06      # s
+lead_speed = 300     # screen px/s: below this the prediction fades out
+glide = 0.004        # s, smoothing between camera frames
+
+[gesture]
+lost_s = 0.30        # hand gone this long = let go of everything
+min_palm = 0.05      # ignore hands smaller than this share of the picture width
+switch_s = 0.08      # pause after the finger count changes, so changing fingers moves nothing
+close = 0.26         # thumb to fingertip distance that presses the button
+open = 0.42          # distance that lets it go
+near = 0.45          # distance at which the cursor starts to brake for a click
+pinch_reach = 1.05   # fingertip must be this far from the palm, so a fist never clicks
+max_click_speed = 4  # palm lengths/s: no clicks while the hand is flying
+closing = 0.08       # gap shrinking this much per frame means a pinch has begun: freeze the cursor
+undo_px = 150        # a pinch nudges the hand. Undo nudges up to this many screen px
+drag = 0.12          # move this far while pinching to start a drag
+start = 0.10         # move this far before scrolling starts
+scroll_gain = 1.6
+scroll_dead = 90     # screen px/s of hand movement ignored while scrolling
+scroll_coast = 0.35  # s, how long a scroll keeps rolling after you let go
+coast_min = 500      # wheel units/s needed to keep rolling
+flick = 0.5          # distance of a three-finger flick
+flick_speed = 2.0    # palm lengths/s. Slower than this is not a flick
+flick_rest = 0.6     # s before the next flick, so moving back does not undo it
+zoom_start = 0.12    # open hand must grow or shrink this much (0.12 = 12%) to start zooming
+zoom_step = 0.07     # size change per zoom notch
+zoom_still = 1.5     # palm lengths/s: sideways waving faster than this never zooms
+
+[camera]
+device = 0
+width = 1280
+height = 720
+threads = 1          # CPU threads for the hand models. 2 is 2 ms faster but uses more CPU
+
+[voice]
+replies = true         # he answers out loud: "Yes, my master."
+threads = 4            # CPU threads while you speak. It uses almost nothing while you are quiet
+echo_cancel = true     # subtract the laptop's own sound from the microphone
+second_opinion = true  # larger model for dictation and unclear words. Uses about 0.7 GB of memory
+act = -14              # match score needed to act at once. Closer to 0 = stricter
+ask = -26              # below act but above this: ask. Below this: ignore
+margin = 2.5           # the best match must beat the next one by this much
+ask_s = 8              # s a question stays open

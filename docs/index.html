@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OctaviuX: voice and hand control for the GNOME desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<h1>OctaviuX: Voice and Hand Control for the GNOME Desktop</h1>
+<p><a href="https://github.com/tamim1089/OctaviuX">github.com/tamim1089/OctaviuX</a></p>
+</header>
+
+<section class="one">
+<p><b><i>Abstract</i>: OctaviuX opens apps, clicks, scrolls and types when you speak or move your hand in front of the webcam. Use your voice, your hand, or both together. Everything runs on the laptop: no sound or picture is saved or sent anywhere.</b></p>
+</section>
+
+<section>
+<h2>I. Start</h2>
+<p>Open a terminal in the project folder and run <kbd>./run.sh</kbd>. The first run downloads the speech models, about 590 MB. A small window at the bottom right shows what OctaviuX sees and does. Stop it with Ctrl+C.</p>
+<table>
+<caption>TABLE I<br>Ways to start</caption>
+<tr><th>Command</th><th>What is on</th></tr>
+<tr><td><kbd>./run.sh</kbd></td><td>Voice and hand</td></tr>
+<tr><td><kbd>./run.sh --voice</kbd></td><td>Voice only, camera off</td></tr>
+<tr><td><kbd>./run.sh --hands</kbd></td><td>Hand only, microphone off</td></tr>
+<tr><td><kbd>./run.sh --dry-run</kbd></td><td>Practice: shows every action, does nothing</td></tr>
+</table>
+</section>
+
+<section>
+<h2>II. Voice</h2>
+<h3>A. Talking to him</h3>
+<p>Say a command from Table II. His name is optional. Say &ldquo;Octaviux&rdquo; alone and he answers &ldquo;Yes, my master&rdquo;, then listens closely for 8 seconds. After a command he answers with a line such as &ldquo;As you wish, my emperor.&rdquo; To keep him quiet, set <kbd>replies = false</kbd> in <kbd>config.toml</kbd>.</p>
+<h3>B. How he decides</h3>
+<p><i>Clear:</i> he does it at once. <i>Close between two commands:</i> he shows up to three choices for 8 seconds, and longer if you start to speak. Answer &ldquo;one&rdquo;, &ldquo;two&rdquo; or &ldquo;three&rdquo;, or raise that many fingers and tap your thumb. He remembers your answer for next time. <i>Ordinary talk:</i> he ignores it.</p>
+<p>Closing a window, locking, logging out, restarting and shutting down always wait for your &ldquo;yes&rdquo;.</p>
+<h3>C. Fixing a mistake</h3>
+<p>Say &ldquo;wrong&rdquo; within 6 seconds. He takes the action back when it can be reversed and offers the next best guesses. &ldquo;Stop&rdquo; clears everything that is waiting.</p>
+<table>
+<caption>TABLE II<br>Things to say</caption>
+<tr><th>To</th><th>Say</th></tr>
+<tr><td>Open</td><td>open files, open calculator, open YouTube</td></tr>
+<tr><td>Move around</td><td>next workspace, show desktop, switch window, overview</td></tr>
+<tr><td>Browse</td><td>new tab, close tab, go back, reload</td></tr>
+<tr><td>Read</td><td>scroll down, keep scrolling, faster, slower, stop</td></tr>
+<tr><td>Click</td><td>click, double click, right click, hold, drop</td></tr>
+<tr><td>Click without a hand</td><td>show grid, then a number, then click</td></tr>
+<tr><td>Edit</td><td>copy, paste, undo, select all, save</td></tr>
+<tr><td>Write</td><td>type hello world</td></tr>
+<tr><td>Search</td><td>search weather in Dubai</td></tr>
+<tr><td>Sound and light</td><td>volume up three times, mute, brighter</td></tr>
+<tr><td>Repeat</td><td>again</td></tr>
+<tr><td>Rest</td><td>stop listening, wake up</td></tr>
+<tr><td>See this list</td><td>what can I say</td></tr>
+</table>
+</section>
+
+<section>
+<h2>III. Hand</h2>
+<p class="one">The number of raised fingers picks the action and the motion of your hand does it. Sit 40 to 80 cm from the camera with the palm facing it. Nothing asks you to hold still. In Figs. 1 to 12 a drawn hand drives the real program on a real GNOME desktop.</p>
+<div class="figs">
+<figure id="fig1"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/move-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/move.png">
+<source media="(max-width: 520px)" srcset="gif/move-phone.gif" width="480" height="462">
+<img src="gif/move.gif" width="960" height="393" alt="Move. One finger moves the cursor." loading="lazy"></picture>
+<figcaption>Fig. 1. Move. One finger moves the cursor.</figcaption></figure>
+<figure id="fig2"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/click-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/click.png">
+<source media="(max-width: 520px)" srcset="gif/click-phone.gif" width="480" height="462">
+<img src="gif/click.gif" width="960" height="393" alt="Click. One finger up, tap your thumb against it." loading="lazy"></picture>
+<figcaption>Fig. 2. Click. One finger up, tap your thumb against it.</figcaption></figure>
+<figure id="fig3"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/double-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/double.png">
+<source media="(max-width: 520px)" srcset="gif/double-phone.gif" width="480" height="462">
+<img src="gif/double.gif" width="960" height="393" alt="Double click. Two quick taps open the folder." loading="lazy"></picture>
+<figcaption>Fig. 3. Double click. Two quick taps open the folder.</figcaption></figure>
+<figure id="fig4"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/drag-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/drag.png">
+<source media="(max-width: 520px)" srcset="gif/drag-phone.gif" width="480" height="462">
+<img src="gif/drag.gif" width="960" height="393" alt="Drag. Keep the thumb closed, move, then open it." loading="lazy"></picture>
+<figcaption>Fig. 4. Drag. Keep the thumb closed, move, then open it.</figcaption></figure>
+<figure id="fig5"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/right-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/right.png">
+<source media="(max-width: 520px)" srcset="gif/right-phone.gif" width="480" height="462">
+<img src="gif/right.gif" width="960" height="393" alt="Right click. Two fingers up, tap your thumb." loading="lazy"></picture>
+<figcaption>Fig. 5. Right click. Two fingers up, tap your thumb.</figcaption></figure>
+<figure id="fig6"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/scroll-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/scroll.png">
+<source media="(max-width: 520px)" srcset="gif/scroll-phone.gif" width="480" height="462">
+<img src="gif/scroll.gif" width="960" height="393" alt="Scroll. Two fingers up, move your hand up or down. A quick stroke keeps the page rolling." loading="lazy"></picture>
+<figcaption>Fig. 6. Scroll. Two fingers up, move your hand up or down. A quick stroke keeps the page rolling.</figcaption></figure>
+<figure id="fig7"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/zoom-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/zoom.png">
+<source media="(max-width: 520px)" srcset="gif/zoom-phone.gif" width="480" height="462">
+<img src="gif/zoom.gif" width="960" height="393" alt="Zoom. Open hand, push toward the screen or pull back." loading="lazy"></picture>
+<figcaption>Fig. 7. Zoom. Open hand, push toward the screen or pull back.</figcaption></figure>
+<figure id="fig8"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/workspace-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/workspace.png">
+<source media="(max-width: 520px)" srcset="gif/workspace-phone.gif" width="480" height="462">
+<img src="gif/workspace.gif" width="960" height="393" alt="Workspaces. Three fingers up, flick left or right." loading="lazy"></picture>
+<figcaption>Fig. 8. Workspaces. Three fingers up, flick left or right.</figcaption></figure>
+<figure id="fig9"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/overview-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/overview.png">
+<source media="(max-width: 520px)" srcset="gif/overview-phone.gif" width="480" height="462">
+<img src="gif/overview.gif" width="960" height="393" alt="Overview. Three fingers up, flick up." loading="lazy"></picture>
+<figcaption>Fig. 9. Overview. Three fingers up, flick up.</figcaption></figure>
+<figure id="fig10"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/desktop-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/desktop.png">
+<source media="(max-width: 520px)" srcset="gif/desktop-phone.gif" width="480" height="462">
+<img src="gif/desktop.gif" width="960" height="393" alt="Show desktop. Three fingers up, flick down." loading="lazy"></picture>
+<figcaption>Fig. 10. Show desktop. Three fingers up, flick down.</figcaption></figure>
+<figure id="fig11"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/middle-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/middle.png">
+<source media="(max-width: 520px)" srcset="gif/middle-phone.gif" width="480" height="462">
+<img src="gif/middle.gif" width="960" height="393" alt="Middle click. Three fingers up, tap your thumb. Here it opens a folder in a new tab." loading="lazy"></picture>
+<figcaption>Fig. 11. Middle click. Three fingers up, tap your thumb. Here it opens a folder in a new tab.</figcaption></figure>
+<figure id="fig12"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/rest-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/rest.png">
+<source media="(max-width: 520px)" srcset="gif/rest-phone.gif" width="480" height="462">
+<img src="gif/rest.gif" width="960" height="393" alt="Rest. An open hand or a fist does nothing." loading="lazy"></picture>
+<figcaption>Fig. 12. Rest. An open hand or a fist does nothing.</figcaption></figure>
+</div>
+</section>
+
+<section>
+<h2>IV. Both Together</h2>
+<p>Point with one finger and speak. The hand says where, the voice says what.</p>
+<table>
+<caption>TABLE III<br>Pointing and speaking</caption>
+<tr><th>Point at</th><th>Say</th></tr>
+<tr><td>A link or button</td><td>click</td></tr>
+<tr><td>A file</td><td>right click</td></tr>
+<tr><td>A file, then a folder</td><td>hold, then drop</td></tr>
+<tr><td>A text box</td><td>click, then type and your words</td></tr>
+<tr><td>A long page</td><td>keep scrolling, then stop</td></tr>
+</table>
+</section>
+
+<section>
+<h2>V. How It Works</h2>
+<p><i>Microphone.</i> The laptop&rsquo;s own sound is subtracted, rumble below 80 Hz is removed, dead microphones are left out and the live ones are averaged. Noise removal is left out on purpose: a 2025 study found it made recognition worse in all 40 setups tested [1].</p>
+<p><i>Recognition.</i> A 110-million-parameter speech model scores the sound directly against about 1,600 known phrases, similar to word spotting in [2]. A larger model writes free text and settles unclear cases. The act, ask or ignore rule follows Horvitz [3].</p>
+<p><i>Hand.</i> MediaPipe finds 21 points on the hand [4]. A One Euro filter steadies the cursor [5], which moves 125 times a second.</p>
+</section>
+
+<section>
+<h2>VI. Results</h2>
+<table>
+<caption>TABLE IV<br>Tests on an Intel i5-1135G7 laptop, 27 December 2026</caption>
+<tr><th>Test</th><th>Result</th></tr>
+<tr><td>Spoken commands</td><td>28 of 32 done at once, 4 asked first, 0 wrong</td></tr>
+<tr><td>Last word to action</td><td>60 ms (median)</td></tr>
+<tr><td>Ordinary sentences ignored</td><td>20 of 20</td></tr>
+<tr><td>&ldquo;Octaviux&rdquo; heard</td><td>30 of 30 voices</td></tr>
+<tr><td>Hand tracking, one picture</td><td>4.4 ms</td></tr>
+<tr><td>Processor use with a hand in view</td><td>32 to 48% of one core</td></tr>
+</table>
+<p>The voice tests used computer-made voices with noise 20 dB below the speech, played through the full program in real time. The hand tests used a scripted hand. No test with a range of real people has been done yet.</p>
+</section>
+
+<section>
+<h2>VII. Limits</h2>
+<ul>
+<li>English only, on a US keyboard layout.</li>
+<li>One hand at a time. Very fast swings blur and are missed until the hand slows.</li>
+<li>In a loud room, move closer. With noise as loud as your voice, fewer than half the commands were understood in simulation.</li>
+<li>&ldquo;Yes&rdquo; does not count while he is still speaking, so he cannot answer himself.</li>
+<li>Built for one screen.</li>
+</ul>
+</section>
+
+<section class="refs">
+<h2>References</h2>
+<ol>
+<li>S. Chondhekar et al., <a href="https://arxiv.org/abs/2512.17562">&ldquo;When de-noising hurts: A systematic study of speech enhancement effects on modern medical ASR systems,&rdquo;</a> arXiv:2512.17562, 2025.</li>
+<li>A. Andrusenko et al., <a href="https://arxiv.org/abs/2406.07096">&ldquo;Fast context-biasing for CTC and transducer ASR models with CTC-based word spotter,&rdquo;</a> arXiv:2406.07096, 2024.</li>
+<li>E. Horvitz, <a href="https://www.erichorvitz.com/chi99horvitz.pdf">&ldquo;Principles of mixed-initiative user interfaces,&rdquo;</a> CHI, 1999.</li>
+<li>F. Zhang et al., <a href="https://arxiv.org/abs/2006.10214">&ldquo;MediaPipe Hands: On-device real-time hand tracking,&rdquo;</a> 2020.</li>
+<li>G. Casiez, N. Roussel and D. Vogel, <a href="https://doi.org/10.1145/2207676.2208639">&ldquo;1 &euro; filter: A simple speed-based low-pass filter for noisy input in interactive systems,&rdquo;</a> CHI, 2012.</li>
+</ol>
+</section>
+</body>
+</html>

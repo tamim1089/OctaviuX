@@ -1,0 +1,452 @@
+"""Talk to the desktop. Listens, decides (act, ask or ignore), and runs actions in order.
+
+Act when the match is clear, ask when it is close or could lose work, stay quiet otherwise
+(Horvitz, Principles of Mixed-Initiative User Interfaces, CHI 1999). All on this computer.
+"""
+import json
+import os
+import queue
+import random
+import subprocess
+import threading
+import time
+from collections import deque
+from pathlib import Path
+from urllib.parse import quote
+
+import numpy as np
+import sherpa_onnx
+
+from .commands import ANSWERS, NAMES, REVERSE, Action, Commands, clean, squash
+from .device import LEFT
+from .hear import Net, Phrases, greedy
+from .mic import BLOCK, RATE, Mic
+
+LEARNED = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "octaviux/learned.json"
+LEAD = ("and", "then", "and then", "please", "can you", "could you", "okay", "now", "hey", "um", "uh", "so", *NAMES)
+OPEN_ENDED = ("open", "launch", "start", "go to", "show me", "switch to", "and", "then", "for", "the", "to", "search",
+              "type", "write", "google", "my")
+HELP = ["open files, open youtube", "next workspace, show desktop", "scroll down, keep scrolling", "click, right click, hold, drop",
+        "volume up three times", "search youtube for ...", "type ...", "again, wrong, stop", "show grid, stop listening"]
+
+
+class Reply:
+    """His voice. The lines are recorded files, so he answers at once and costs no CPU."""
+    def __init__(self, folder, on):
+        self.files, self.p, self.last = {}, None, None
+        for f in sorted(folder.glob("*.flac")) if on else []:
+            self.files.setdefault(f.stem.rstrip("0123456789"), []).append(str(f))
+
+    def __call__(self, kind):
+        lines = [f for f in self.files.get(kind, []) if f != self.last] or self.files.get(kind)
+        if not lines:
+            return
+        self.hush()                                         # the newest answer wins
+        self.last = random.choice(lines)
+        try:
+            self.p = subprocess.Popen(["paplay", self.last], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            self.files = {}
+
+    def talking(self):
+        return self.p is not None and self.p.poll() is None
+
+    def hush(self):
+        if self.p and self.p.poll() is None:
+            self.p.terminate()
+
+
+class Voice:
+    def __init__(self, cfg, folder, dev, lock, grid=None, log=None):
+        self.cfg, self.dev, self.lock, self.grid = cfg, dev, lock, grid
+        self.log = log or (lambda *a: None)
+        self.cmd = Commands()
+        self.net = Net(folder / "fast", cfg["threads"])
+        self.all = Phrases(self.cmd.phrases(), self.net.tokens, LEAD)
+        self.short = Phrases(ANSWERS, self.net.tokens, LEAD)
+        self.big, self.folder = None, folder
+        self.reply = Reply(folder.parent.parent / "voice", cfg["replies"])
+        self.called = 0.0                                   # until when he is listening closely, after his name
+        self.mic = Mic(folder / "silero_vad.onnx", cfg["echo_cancel"]) if cfg.get("mic", True) else None
+        self.label, self.level = "Listening", 0.0
+        self.card, self.options, self.until = [], [], 0.0    # the open question
+        self.heard, self.said, self.after, self.over = "", "", 0.0, False
+        self.awake, self.running = True, True
+        self.last, self.last_t, self.last_alt = None, 0.0, []
+        self.held, self.roll = False, 0.0
+        self.todo = queue.Queue(maxsize=8)
+        self.sound = queue.Queue(maxsize=200)
+        try:
+            self.learned = json.loads(LEARNED.read_text())
+        except (OSError, ValueError):
+            self.learned = {}
+
+    def start(self):
+        for f in (self._capture, self._listen, self._work, self._roll, self._load_big):
+            threading.Thread(target=f, daemon=True, name=f.__name__).start()
+
+    def _load_big(self):
+        """The larger model writes free text (dictation, searches) and gives a second opinion."""
+        d = self.folder / "big"
+        if not d.is_dir() or not self.cfg["second_opinion"]:
+            return
+        big = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(d / "encoder.int8.onnx"), decoder=str(d / "decoder.int8.onnx"), joiner=str(d / "joiner.int8.onnx"),
+            tokens=str(d / "tokens.txt"), model_type="nemo_transducer", num_threads=self.cfg["threads"])
+        self.big = big
+        self.text(np.zeros(RATE, np.float32))
+
+    def text(self, x):
+        if self.big is None:
+            return ""
+        s = self.big.create_stream()
+        s.accept_waveform(RATE, x)
+        self.big.decode_stream(s)
+        return s.result.text
+
+    # ---- listening -------------------------------------------------
+    def _capture(self):
+        """Only reads sound, so a slow moment elsewhere never loses a word."""
+        while self.running:
+            x = self.mic.read()
+            if x is None:
+                if not self.running:
+                    return
+                self.label = "Microphone lost, trying again"
+                self.mic.close()
+                time.sleep(1)
+                try:
+                    self.mic = Mic(self.folder / "silero_vad.onnx", self.cfg["echo_cancel"])
+                    self.label = "Listening"
+                except (RuntimeError, OSError):
+                    pass
+                continue
+            try:
+                self.sound.put_nowait(x)
+            except queue.Full:
+                pass
+
+    def _listen(self):
+        before, clip = deque(maxlen=12), []                 # 0.4 s kept from before the first word
+        quiet = spoke = 0
+        tried = 0.0
+        guess = None
+        while self.running:
+            x = self.sound.get()
+            talking = self.mic.speaking(x)
+            y = x[self.mic.live()].mean(0)                  # you sit in front, so your voice adds up here
+            self.level = self.mic.level
+            now = time.monotonic()
+            if self.options and now > self.until:
+                self._close("Listening")
+            if not clip:
+                before.append(y)
+                if talking:
+                    clip, quiet, spoke, guess, tried = list(before), 0, 0, None, now
+                    self.over = self.reply.talking()        # this may be his own voice from the speakers
+                    if self.options:
+                        self.until = max(self.until, now + 3)      # you started answering, so wait
+                continue
+            clip.append(y)
+            quiet = 0 if talking else quiet + 1
+            spoke += talking
+            ms = quiet * BLOCK / RATE * 1000
+            late = self.sound.qsize() > 3                   # behind: catch up before thinking again
+            if talking and now - tried > 0.16 and spoke > 8 and len(clip) < 110 and not late:
+                tried = now
+                guess = self.think(np.concatenate(clip))
+                if self.early(guess):                       # certain already: no need to wait for silence
+                    self.decide(guess, np.concatenate(clip), now)
+                    self.after = now + 0.7                  # the end of the last word is still coming in
+                    before.clear()
+                    clip = []
+                continue
+            if quiet == 3:                                  # 0.1 s of silence: read the whole thing once
+                guess = self.think(np.concatenate(clip))
+            if guess and ms >= self.wait(guess) or len(clip) > 375:
+                if quiet > 3 and guess is None:
+                    guess = self.think(np.concatenate(clip))
+                self.decide(guess or self.think(np.concatenate(clip)), np.concatenate(clip), now - ms / 1000)
+                before.clear()
+                clip = []
+
+    def open_question(self):
+        """True when short answers such as "no" or "two" make sense."""
+        return bool(self.options or self.held or self.roll or not self.todo.empty() or (self.grid and self.grid.on)
+                    or time.monotonic() - self.last_t < 6)
+
+    def think(self, x):
+        """(ranked [(phrase, action, gap)], text)"""
+        p = self.net(x)
+        rows = []
+        for tree in (self.all, self.short) if self.open_question() else (self.all,):
+            tree.reset()
+            tree.feed(p)
+            rows += tree.top(8)
+        out, seen = [], set()
+        for phrase, gap in sorted(rows, key=lambda r: -r[1]):
+            a = self.cmd.exact(phrase)
+            if a and (a.kind, a.name, a.times) not in seen:
+                seen.add((a.kind, a.name, a.times))
+                out.append((phrase, a, gap))
+        return out, greedy(p, self.net.tokens)
+
+    def enough(self, phrase):
+        """Score needed to act. Short words match by accident more easily, so they need a closer match."""
+        return max(self.cfg["act"], -2 - 1.2 * len(phrase))
+
+    def early(self, g):
+        top, text = g
+        words = clean(text).split()
+        while words and (words[0] in LEAD or squash(words[0])[:5] == "oktav"):
+            words.pop(0)
+        if not top or squash("".join(words)) != squash(top[0][0]):
+            return False                                    # part of a longer sentence: wait and see
+        return bool(self.awake and top[0][2] > -4 and (len(top) < 2 or top[0][2] - top[1][2] > 6)
+                    and self.cmd.finished(top[0][0]))
+
+    def wait(self, g):
+        """How much silence means you have finished, in ms. It depends on what you said so far."""
+        top, text = g
+        t = clean(text)
+        if top and top[0][1].arg == "name":
+            return 650                                      # his name alone: is a command coming?
+        if t.endswith(OPEN_ENDED) and not (top and top[0][2] > -3):
+            return 900
+        if t.startswith(("type ", "write ", "search ", "google ")):
+            return 700
+        return 130 if top and top[0][2] > self.enough(top[0][0]) else 450
+
+    # ---- deciding --------------------------------------------------
+    def decide(self, guess, x, ended):
+        top, text = guess
+        c = self.cfg
+        t = clean(text)
+        first = top[0] if top else None
+        gap = first[2] if first else -99.0
+        if not self.awake:
+            if first and first[1].arg in ("wake", "name") and gap > c["act"]:
+                self.control("wake")
+            return
+        known = self.learned.get(squash(t))
+        if known and self.cmd.exact(known):
+            return self.do(self.cmd.exact(known), text, ended)
+        if t.startswith(("type ", "write ", "dictate ", "search ", "google ", "look up ")) and gap < -3:
+            return self._run_text(self.text(x) or text, ended)
+        if t in ANSWERS and not self.open_question():
+            return                                          # "yes" with nothing asked is not for us
+        if first and gap > self.enough(first[0]) and (len(top) < 2 or gap - top[1][2] > c["margin"]):
+            return self.do(first[1], text, ended, top[1:4])
+        parts = self.cmd.parse(text)
+        if len(parts) > 1 and all(p.score >= 95 for p in parts):
+            for p in parts:
+                self.do(p, text, ended)
+            return
+        near = c["ask"] * (1.5 if time.monotonic() < self.called else 1)      # after his name he tries harder
+        if first and gap > near and ended > self.after:  # close: let the larger model settle it
+            second = self.cmd.parse(self.text(x))
+            if second and all(p.score >= 95 for p in second) and second[0].kind in ("type", "search"):
+                for p in second:
+                    self.do(p, text, ended)
+                return
+            for phrase, a, g in top[:4]:
+                if any((s.kind, s.name) == (a.kind, a.name) for s in second) and g > gap - 12:
+                    return self.do(a, text, ended, [r for r in top[:4] if r[1] is not a])
+            return self.ask("Did you mean", [r for r in top[:3] if r[2] > gap - 8 and r[1].arg != "name"], t)
+        # Anything else is you talking to somebody. Show it only when it was nearly a command.
+        if first and gap > c["ask"] * 1.6 and len(t.split()) < 5:
+            self.label = "Did not catch that"
+            self.log("ignored", text, f"{first[0]} {gap:.0f}")
+
+    def _run_text(self, text, ended):
+        for a in self.cmd.parse(text):
+            self.do(a, text, ended)
+
+    def ask(self, title, rows, said=""):
+        if not rows:
+            return
+        self.said = said
+        self.reply("ask")
+        self.options = [r[1] for r in rows]
+        self.phrases = [r[0] for r in rows]
+        self.card = [title + "?"] + [f"{i + 1}   {a.name}" for i, a in enumerate(self.options)]
+        self.until = time.monotonic() + self.cfg["ask_s"]
+        self.label = "Say or show a number"
+        self.log("ask", self.card)
+
+    def _close(self, label):
+        self.card, self.options, self.label = [], [], label
+
+    def choose(self, n):
+        """Answer the open question with 1, 2 or 3. Fingers call this too."""
+        if not self.options:
+            return False
+        if n > len(self.options):
+            return True                                     # a stray tap must not click behind the question
+        a, phrase, said = self.options[n - 1], self.phrases[n - 1], self.said
+        self._close("Listening")
+        if said and squash(said) != squash(phrase):
+            self.learned[squash(said)] = phrase             # next time this goes straight through
+            self._save()
+        self.do(a, said, time.monotonic(), sure=True)
+        return True
+
+    def _save(self):
+        try:
+            LEARNED.parent.mkdir(parents=True, exist_ok=True)
+            tmp = LEARNED.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.learned, indent=1))
+            tmp.replace(LEARNED)
+        except OSError as x:
+            self.log("could not save what I learned", x)
+
+    def do(self, a, text, ended, others=(), sure=False):
+        self.heard = text
+        if a.kind == "control":
+            return self.control(a.arg)
+        if a.ask and not sure:
+            self.said, self.options, self.phrases = "", [a], [a.name]
+            self.card = [f"{a.name}?", "1   Yes", "Say no to cancel"]
+            self.until, self.label = time.monotonic() + self.cfg["ask_s"], "Say yes or no"
+            self.reply("sure")
+            return
+        self._close(a.name)
+        try:
+            self.todo.put_nowait((a, ended, list(others)))
+            self.reply("done")
+        except queue.Full:
+            self.label = "Too many at once"
+
+    def control(self, w):
+        if self.over and (w in ("yes", "name") or w.isdigit()):
+            return                                          # "Yes, my master" must never confirm a shutdown
+        if w == "name":
+            self.called, self.label = time.monotonic() + 8, "Yes, my master"
+            self.reply("call")
+        elif w == "yes":
+            self.choose(1)
+        elif w.isdigit():
+            if self.grid and self.grid.on:
+                spot = self.grid.pick(int(w))
+                self.move(*spot)
+            else:
+                self.choose(int(w))
+        elif w == "no" and self.options:
+            self._close("Cancelled")
+        elif w == "no" and self.last:
+            self.undo()
+        elif w == "cancel":
+            self.stop()
+            self.reply("stop")
+        elif w == "again" and self.last:
+            self.do(self.last, self.heard, time.monotonic(), sure=True)
+        elif w in ("hold", "drop"):
+            with self.lock:
+                self.dev.button(LEFT, w == "hold")
+            self.held = w == "hold"
+            self.label = "Holding, say drop" if self.held else "Dropped"
+        elif w.startswith("roll"):
+            self.roll, self.label = (-500.0 if w == "roll down" else 500.0), "Scrolling, say stop"
+        elif w in ("faster", "slower") and self.roll:
+            self.roll *= 1.6 if w == "faster" else 0.6
+        elif w == "grid" and self.grid:
+            self.move(*self.grid.show())
+            self.label = "Say a number, then click"
+        elif w in ("sleep", "wake"):
+            self.awake = w == "wake"
+            self.reply(w)
+            self._close("Listening" if self.awake else "Asleep, say wake up")
+        elif w == "help":
+            self.card, self.until, self.options, self.phrases = ["You can say"] + HELP, time.monotonic() + 12, [None], [""]
+
+    def move(self, x, y):
+        with self.lock:
+            self.dev.move(x, y)
+
+    def stop(self):
+        while not self.todo.empty():
+            try:
+                self.todo.get_nowait()
+            except queue.Empty:
+                break
+        self.roll = 0.0
+        if self.held:
+            with self.lock:
+                self.dev.button(LEFT, False)
+            self.held = False
+        if self.grid and self.grid.on:
+            self.grid.hide()
+        self._close("Stopped")
+
+    def undo(self):
+        """"No" right after an action: take it back, then offer the runners-up."""
+        back = REVERSE.get(self.last.name)
+        a = next((v for v in self.cmd.fixed.values() if v.name == back), None)
+        others, self.last = self.last_alt, None
+        if a:
+            self.perform(a)
+        self.label = "Took it back" if a else "Say what you meant"
+        if others:
+            self.ask("Did you mean", others[:3])
+
+    # ---- doing -----------------------------------------------------
+    def _work(self):
+        while self.running:
+            a, ended, others = self.todo.get()
+            t = time.monotonic()
+            try:
+                self.perform(a)
+                self.last, self.last_t, self.last_alt = a, time.monotonic(), others
+                self.log("did", a.name, f"{(t - ended) * 1000:.0f} ms after the last word", f"heard: {self.heard}")
+            except Exception as x:                          # one failed action must not stop the next
+                self.label = f"{a.name} did not work"
+                self.reply("sorry")
+                self.log("failed", a.name, type(x).__name__, x)
+
+    def perform(self, a):
+        if a.kind == "keys":
+            for i in range(a.times):
+                with self.lock:
+                    self.dev.combo(*a.arg)
+                if i + 1 < a.times:
+                    time.sleep(0.07)
+        elif a.kind == "click":
+            with self.lock:
+                for _ in range(a.arg[1]):
+                    self.dev.button(a.arg[0], True)
+                    self.dev.button(a.arg[0], False)
+            self.held = False
+            if self.grid and self.grid.on:
+                self.grid.hide()
+        elif a.kind == "type":
+            self.dev.type(a.arg)
+        else:
+            cmd = {"app": lambda: ["gtk-launch", a.arg], "url": lambda: ["xdg-open", a.arg], "run": lambda: a.arg,
+                   "search": lambda: ["xdg-open", a.arg[0] + quote(a.arg[1])]}[a.kind]()
+            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+            threading.Thread(target=self._check, args=(p, a.name), daemon=True).start()
+
+    def _check(self, p, name):
+        try:
+            if p.wait(5):
+                self.label = f"{name} did not work"
+                self.reply("sorry")
+                self.log("failed", name, "exit", p.returncode)
+        except subprocess.TimeoutExpired:
+            pass                                            # still running is fine
+
+    def _roll(self):
+        """Hands-free reading: a steady scroll until you say stop."""
+        while self.running:
+            time.sleep(0.016 if self.roll else 0.1)
+            if self.roll:
+                with self.lock:
+                    self.dev.wheel(int(self.roll * 0.016))
+
+    def close(self):
+        self.running = False
+        self.reply.hush()
+        self.stop()
+        if self.mic:
+            self.mic.close()

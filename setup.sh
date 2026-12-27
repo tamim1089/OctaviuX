@@ -1,0 +1,28 @@
+#!/bin/sh
+# Installs the Python packages and downloads the speech models (about 590 MB). Safe to run again.
+set -e
+cd "$(dirname "$0")"
+if [ ! -x .venv/bin/python ]; then
+    if command -v uv >/dev/null; then uv venv --python 3.12 .venv; else python3 -m venv .venv; fi
+fi
+if command -v uv >/dev/null; then uv pip install --python .venv/bin/python -r requirements.txt
+else .venv/bin/pip install -r requirements.txt; fi
+
+from=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models
+fetch() {   # folder, archive
+    [ -f "models/speech/$1/tokens.txt" ] && return
+    tmp=$(mktemp -d)
+    echo "Downloading $2"
+    curl -fL --progress-bar "$from/$2.tar.bz2" -o "$tmp/a.tar.bz2"
+    tar -xjf "$tmp/a.tar.bz2" -C "$tmp"
+    mkdir -p "models/speech/$1"
+    mv "$tmp/$2"/*.int8.* "$tmp/$2/tokens.txt" "models/speech/$1/"
+    rm -r "$tmp"
+}
+fetch fast sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
+fetch big sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8
+[ -f models/speech/silero_vad.onnx ] || curl -fL "$from/silero_vad.onnx" -o models/speech/silero_vad.onnx
+sha256sum --quiet -c models/speech.sha256 && echo "Models are complete."
+
+[ -w /dev/uinput ] || echo 'One more step, so it may move the mouse. Run this, then log out and in:
+  echo '"'"'KERNEL=="uinput", GROUP="input", MODE="0660"'"'"' | sudo tee /etc/udev/rules.d/60-octaviux.rules && sudo usermod -aG input $USER && sudo modprobe uinput'

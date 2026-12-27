@@ -1,0 +1,152 @@
+"""Hand tracking: Google's MediaPipe hand models run directly on OpenVINO.
+
+Pipeline follows Zhang et al. 2020 (MediaPipe Hands, arXiv 2006.10214): a palm
+detector finds the hand once, then the landmark model tracks it from crop to crop.
+"""
+from pathlib import Path
+
+import cv2
+import numpy as np
+import openvino as ov
+
+MODELS = Path(__file__).resolve().parent.parent / "models"
+LANDMARKS = MODELS / "hand_landmarks_int8.xml"      # 8-bit version made by tools/compress.py
+PALM, LM = 192, 224
+# Landmarks that barely move when fingers bend. MediaPipe builds its crop from these.
+STABLE = [0, 1, 2, 3, 5, 6, 9, 10, 13, 14, 17, 18]
+
+
+def _anchors():
+    out = []
+    for grid, per_cell in ((24, 2), (12, 6)):
+        c = (np.arange(grid) + 0.5) / grid
+        xy = np.stack(np.meshgrid(c, c), -1).reshape(-1, 2)
+        out.append(np.repeat(xy, per_cell, 0))
+    return np.concatenate(out).astype(np.float32)
+
+
+class Hand:
+    __slots__ = ("pts", "world", "score", "right", "roi")
+
+    def __init__(self, pts, world, score, right, roi):
+        self.pts, self.world, self.score, self.right, self.roi = pts, world, score, right, roi
+
+
+class Tracker:
+    def __init__(self, threads=1, min_presence=0.5, min_palm=0.5):
+        core = ov.Core()
+        cfg = {"PERFORMANCE_HINT": "LATENCY", "INFERENCE_NUM_THREADS": threads, "NUM_STREAMS": 1}
+        self.palm = core.compile_model(str(MODELS / "hand_detector.tflite"), "CPU", cfg).create_infer_request()
+        self.lm = core.compile_model(str(LANDMARKS if LANDMARKS.exists() else MODELS / "hand_landmarks_detector.tflite"), "CPU", cfg).create_infer_request()
+        self.anchors = _anchors()
+        self.min_presence, self.min_palm = min_presence, min_palm
+        self.luts = {}
+        self.reset()
+
+    def reset(self):
+        self.roi = None          # (cx, cy, size, angle) in full-image pixels
+        self.crop = None
+
+    # ---- image quality -------------------------------------------------
+    def enhance(self, crop):
+        """Light blur, then auto gamma. Best of 12 effects tested in dim light: finger error
+        3.1% -> 2.2% of palm length, palms found 19/28 -> 28/28. CLAHE and sharpening found 6/28."""
+        m = max(float(crop[::4, ::4].mean()), 2.0) / 255
+        g = round(min(4.0, max(1.0, np.log(m) / np.log(110 / 255))), 1)
+        if g < 1.15:
+            return crop                        # bright enough already
+        if g not in self.luts:
+            self.luts[g] = (255 * (np.arange(256) / 255) ** (1 / g)).astype(np.uint8)
+        return cv2.LUT(cv2.GaussianBlur(crop, (0, 0), 1.0), self.luts[g])
+
+    # ---- palm detector -------------------------------------------------
+    def find_palm(self, img, scale):
+        """img is BGR, scale converts img pixels to full-frame pixels."""
+        h, w = img.shape[:2]
+        s = PALM / max(h, w)
+        nh, nw = round(h * s), round(w * s)
+        small = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_AREA)
+        small = self.enhance(small)
+        top, left = (PALM - nh) // 2, (PALM - nw) // 2
+        x = np.zeros((1, PALM, PALM, 3), np.float32)
+        x[0, top:top + nh, left:left + nw] = small[..., ::-1] * (1 / 255.0)
+        self.palm.infer({0: x}, share_inputs=True)
+        raw = self.palm.get_output_tensor(0).data[0]
+        score = self.palm.get_output_tensor(1).data[0, :, 0]
+        i = int(score.argmax())
+        p = 1 / (1 + np.exp(-np.clip(score[i], -50, 50)))
+        if p < self.min_palm:
+            return None
+        box = raw[i] / PALM
+        a = self.anchors[i]
+        cx, cy = box[0] + a[0], box[1] + a[1]
+        size = max(box[2], box[3])
+        wrist = box[4:6] + a
+        mid = box[8:10] + a
+        ang = np.arctan2(mid[1] - wrist[1], mid[0] - wrist[0]) + np.pi / 2
+        # MediaPipe: move the box half a palm toward the fingers, grow it 2.6x.
+        cx += 0.5 * size * np.sin(ang)
+        cy -= 0.5 * size * np.cos(ang)
+        k = PALM / s * scale
+        ox, oy = left / PALM, top / PALM
+        return ((cx - ox) * k, (cy - oy) * k, size * 2.6 * k, float(ang))
+
+    # ---- landmark model ------------------------------------------------
+    def _landmarks(self, img, scale, roi):
+        cx, cy, size, ang = roi
+        c, s = np.cos(ang), np.sin(ang)
+        k = size / LM
+        # maps crop pixel -> full-frame pixel
+        M = np.array([[c * k, -s * k, cx - (c - s) * size / 2],
+                      [s * k, c * k, cy - (s + c) * size / 2]], np.float32)
+        crop = cv2.warpAffine(img, M / scale, (LM, LM), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                              borderMode=cv2.BORDER_REPLICATE)
+        crop = self.enhance(crop)
+        self.crop = crop
+        x = crop[None, ..., ::-1].astype(np.float32) * (1 / 255.0)
+        self.lm.infer({0: x}, share_inputs=True)
+        score = float(self.lm.get_output_tensor(1).data[0, 0])
+        if score < self.min_presence:
+            return None
+        p = self.lm.get_output_tensor(0).data.reshape(21, 3)
+        pts = p[:, :2] @ M[:, :2].T + M[:, 2]
+        w = self.lm.get_output_tensor(3).data.reshape(21, 3).copy()
+        w[:, :2] = w[:, :2] @ np.array([[c, s], [-s, c]], np.float32)
+        return Hand(pts, w, score, float(self.lm.get_output_tensor(2).data[0, 0]) > 0.5, roi)
+
+    @staticmethod
+    def _roi_from(pts):
+        p = pts[STABLE]
+        target = 0.25 * (pts[5] + pts[13]) + 0.5 * pts[9]
+        d = target - pts[0]
+        ang = float(np.arctan2(d[1], d[0]) + np.pi / 2)
+        c, s = np.cos(ang), np.sin(ang)
+        r = p @ np.array([[c, -s], [s, c]])
+        lo, hi = r.min(0), r.max(0)
+        mid, size = (lo + hi) / 2, float((hi - lo).max())
+        mid[1] -= 0.1 * size
+        cx = c * mid[0] - s * mid[1]
+        cy = s * mid[0] + c * mid[1]
+        return cx, cy, size * 2.0, ang
+
+    def __call__(self, img, scale=1.0, detect=True):
+        """Return a Hand or None. img may be a reduced decode; scale maps it to full size."""
+        hand = None
+        if self.roi is not None:
+            hand = self._landmarks(img, scale, self.roi)
+        if hand is None:
+            self.reset()
+            if not detect:
+                return None
+            roi = self.find_palm(img, scale)
+            if roi is None:
+                return None
+            hand = self._landmarks(img, scale, roi)
+            if hand is None:
+                return None
+        cx, cy, size, ang = self._roi_from(hand.pts)
+        if not 0.4 < size / hand.roi[2] < 2.5:      # a hand cannot change size this much in one frame
+            self.reset()
+            return None
+        self.roi = (cx, cy, size, ang)
+        return hand
