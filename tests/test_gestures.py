@@ -181,8 +181,24 @@ def test_bringing_the_hand_back_does_not_scroll_back():
     assert down < -240 and back <= down, (down, back)
     r.show(2, 0.35, to=(640, 250)); again = r.dev.wheel_y
     assert again < back - 240, (back, again)
-    r.show(2, 0.6).show(2, 0.35, to=(640, 360))
+    r.show(2, 0.35, to=(640, 360)).show(2, 0.6); again = r.dev.wheel_y
+    r.show(2, 0.35, to=(640, 470))
     assert r.dev.wheel_y > again + 240, (again, r.dev.wheel_y)
+
+def test_holding_two_fingers_out_keeps_scrolling():
+    r = start().show(2, 0.3).show(2, 0.3, to=(640, 310)).show(2, 0.5); a = r.dev.wheel_y
+    r.show(2, 1.0); b = r.dev.wheel_y
+    assert b < a - 600, (a, b)                              # 3 cm of hand, and the page keeps going
+    r.show(2, 0.2, to=(640, 335)).show(2, 0.3); c = r.dev.wheel_y
+    r.show(2, 1.0)
+    assert r.dev.wheel_y == c, (c, r.dev.wheel_y)           # 1.5 cm back stops it
+
+def test_a_hand_that_comes_or_goes_is_not_a_swipe():
+    for seed in range(8):
+        r = Rig(noise=0.012, seed=seed); r.at = np.array([640.0, 900.0])
+        r.show(3, 0.4 + 0.07 * seed, to=(640, 330)).show(3, 0.4)
+        r.show(3, 0.4 + 0.07 * seed, to=(640, 900)).show(None, 0.4)
+        assert r.dev.log == [], (seed, r.dev.log)
 
 def test_three_finger_flicks():
     for to, want in (((500, 360), (e.KEY_LEFTMETA, e.KEY_PAGEUP)), ((780, 360), (e.KEY_LEFTMETA, e.KEY_PAGEDOWN)),

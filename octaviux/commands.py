@@ -6,11 +6,13 @@ invent an action. Clear match: do it. Close call: ask. Anything else: ignore.
 import configparser
 import os
 import re
+import shlex
+import subprocess
 from pathlib import Path
 
 from rapidfuzz import fuzz
 
-from .apps import IN_APP, keys
+from .apps import IN_APP, family, keys
 from .device import e
 
 C, A, S, M = e.KEY_LEFTCTRL, e.KEY_LEFTALT, e.KEY_LEFTSHIFT, e.KEY_LEFTMETA
@@ -115,6 +117,8 @@ TEXT = re.compile(r"^(?:compose |(?:write|draft)(?: me)? (?=(?:an? |the |some )?
 PRESS = re.compile(r"^(?:press|hit)(?: the)? (.+)$")
 NAMED = re.compile(r"^(?:click|press|tap|choose|select|tick)(?: on)?(?: the)? (.+?)(?: (?:button|link|menu|box|option|item))?$")
 FINDS = re.compile(r"^(?:find|look for|search for)(?: the word)? (.+?) (?:on|in) (?:this|the) (?:page|file|document)$")
+TAIL = re.compile(r" (?:in|on|using|with)(?: the| my)? (\w+(?: \w+){0,2})$")
+FIND = re.compile(r"^(?:find|look for) ")
 LOSES = re.compile(r"\b(?:delete|remove|send|pay|buy|order|purchase|checkout|submit|post|publish|uninstall|install|format|erase|reset|sign out|log out|discard|accept|agree|allow)\b")
 STARTS = re.compile(r"^(?!.*\b(?:not|never|don't|didn't|said|told|asked)\b).+? ((?:open|close|launch|start|maximize|minimize|search|find|play|mute|show|switch to|go to|write|type|press|click)\b.+)$")
 GREEDY = ("type", "search", "code", "text", "find")          # their words run on, so "and" does not end them
@@ -164,6 +168,13 @@ def squash(s):
     return re.sub(r"(.)\1+", r"\1", s)
 
 
+def default_browser():
+    try:
+        return subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, timeout=3).stdout.strip().removesuffix(".desktop")
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
 def apps():
     """Every app in the GNOME menu: spoken name -> .desktop id."""
     home, out = Path.home(), {}
@@ -190,10 +201,11 @@ def apps():
 
 class Action:
     """kind, what to show, what to do it with, 0-100 confidence, and whether it must ask first."""
-    __slots__ = ("kind", "name", "arg", "score", "ask", "times", "other")
+    __slots__ = ("kind", "name", "arg", "score", "ask", "times", "other", "on")
 
     def __init__(self, kind, name, arg=None, score=100, ask=False, times=1, other=None):
         self.kind, self.name, self.arg, self.score, self.ask, self.times, self.other = kind, name, arg, score, ask, times, other
+        self.on = None                                       # the app to do it in, as in "new tab in chrome": ("app", name, .desktop id)
 
     def __repr__(self):
         return f"{self.kind}:{self.name} {self.score:.0f}{' ask' if self.ask else ''}{f' x{self.times}' if self.times > 1 else ''}"
@@ -224,6 +236,15 @@ class Commands:
             hit = self.places.get(b) or next((v for k, v in self.places.items() if k.endswith(b)), None)
             if hit:
                 self.places.setdefault(a, hit)
+        self.browsers = {v: k for k, v in self.apps.items() if family(v) == "web" and not v.endswith("-Default") and k != "web browser"}    # web apps end in -Default
+        for i, k in self.browsers.items():
+            for w in k.split():
+                if family(w) == "web":                       # "brave" for "brave web browser nightly"
+                    self.places.setdefault(w, ("app", k.title(), i))
+        self.browser = default_browser()
+        if self.browser in self.browsers:
+            for k in ("browser", "web browser"):
+                self.places[k] = ("app", self.browsers[self.browser].title(), self.browser)
         self.sq_places = [(k, squash(k), v) for k, v in self.places.items()]
         self.sq_fixed = [(k, squash(k), v) for k, v in self.fixed.items()]
         # Words that could still grow into another command. "close" waits for "close tab".
@@ -261,8 +282,50 @@ class Commands:
         """Closing a whole browser takes every tab with it, so that one asks first."""
         return Action("close", "Close " + place[1], place, score, bool(re.search("brave|chrom|firefox|browser|edge", str(place[2]), re.I)) and place[0] == "app")
 
+    def app(self, name):
+        """The app with this name, or None. Sites and folders do not count."""
+        p, score, _, _ = self._best(name, self.sq_places)
+        return p if p and score >= 88 and p[0] == "app" else None
+
+    def where(self, t):
+        """"new tab in chrome" and "in chrome, new tab" -> ("new tab", chrome). Without an app: (t, None)."""
+        m = re.fullmatch(r"(.+) (?:in|on|inside|using|with|through|via|from)(?: the| my)? ((?:\w+ ?){1,4})", t)
+        p = m and (self.app(m[2]) or self.app(re.sub(r" (?:app|window|browser)$", "", m[2])))
+        if not p and m and self.web(self._one(m[1])):         # only a browser can follow "open youtube in", so "brain" is "brave"
+            like = max(((fuzz.ratio(squash(w), squash(x)), i) for i, k in self.browsers.items() for x in k.split() if family(x) == "web" for w in m[2].split()), default=(0, 0))
+            p = ("app", self.browsers[like[1]].title(), like[1]) if like[0] >= 60 else None
+        if p:
+            return m[1], p
+        m = re.fullmatch(r"(?:in|on|inside|using|with|use)(?: the| my)? (.+)", t)
+        words = m[1].split() if m else []
+        for n in range(min(4, len(words) - 1), 0, -1):       # the longest name that fits: "google chrome", then "google"
+            p = self.app(" ".join(words[:n]))
+            if p:
+                return re.sub(r"^(?:app |window |browser )?(?:and |to |then )?", "", " ".join(words[n:])), p
+        return t, None
+
     def one(self, t):
-        """One spoken phrase -> Action or None."""
+        """One spoken phrase -> Action or None. Any order may name the app to do it in."""
+        a = self._one(t)
+        if a and a.score >= 95 and a.kind not in (*GREEDY, "press"):
+            return a
+        rest, app = self.where(t)
+        b = self._one(rest) or FIND.match(rest) and self._one(rest + " on this page") if app else None
+        if not b or b.kind in ("app", "click", "run", "control") or a and a.score > b.score:
+            return a
+        kind = family(app[2]) or family(app[1])
+        if b.kind == "search" and kind != "web":
+            return a
+        if b.kind == "search" and re.match(r"(?:how|what|why|where|when|who|is|can|does)\b", b.arg[1]):
+            b = a                                            # "how to print in chrome" is the question itself, so it stays whole
+        if b.kind == "url" and kind == "terminal" and not b.arg.startswith("http"):
+            b = Action("type", b.name, f"cd {shlex.quote(b.arg)}\n")
+        if b.kind in ("type", "code", "text") and not kind or b.kind == "url" and (kind == "web") != b.arg.startswith("http"):
+            return a                                         # "write a script in python" names no app to write in
+        b.on = app
+        return b
+
+    def _one(self, t):
         if not t:
             return None
         for rule, kind in ((CODE, "code"), (TEXT, "text")):
@@ -347,10 +410,27 @@ class Commands:
         """"Go to youtube and search for piano" is one search on YouTube, not two actions."""
         site = out[-1].name.lower()[5:] if out and out[-1].kind == "url" else ""
         if a.kind == "search" and site in ("youtube", "wikipedia", "google"):
-            out.pop()
+            on = out.pop().on
             self.joined += 1
-            a = self.one(f"search {site} for {a.arg[1]}")
+            a, was = self.one(f"search {site} for {a.arg[1]}"), a
+            a.on = was.on or on
+        if out and out[-1].kind == "app" and out[-1].arg in self.browsers and not a.on and self.web(a):
+            p = out.pop()                                    # "open chrome and go to youtube" is one step, in chrome
+            self.joined += 1
+            a.on = ("app", p.name[5:], p.arg)
+        if out and self.web(a) and self.web(out[-1]):        # "youtube and gmail in chrome"
+            a.on = a.on or out[-1].on
+            out[-1].on = out[-1].on or a.on
         out.append(a)
+
+    @staticmethod
+    def web(a):
+        return bool(a) and (a.kind == "search" or a.kind == "url" and a.arg.startswith("http"))
+
+    def lost(self, t, phrase):
+        """True when the sentence ends in "on ..." or "in ..." and this phrase leaves that out."""
+        m = TAIL.search(t)
+        return bool(m) and squash(m[1]) not in squash(phrase)
 
     def parse(self, text):
         """A sentence -> list of actions. 'open files and then volume up' gives two."""
@@ -395,7 +475,7 @@ class Commands:
         grow into a different one. Then there is no need to wait for silence."""
         t = clean(text)
         a = self.one(t)
-        if not a or a.score < 100 or a.ask or a.kind in (*GREEDY, "control", "click", "press"):
+        if not a or a.score < 100 or a.ask or a.kind in (*GREEDY, "control", "click", "press", "url"):      # "open youtube" may go on with "in chrome"
             return None
         s = squash(t)
         return None if any(x != s and x.startswith(s) for x in self.starts) else a

@@ -1,16 +1,16 @@
 # OctaviuX settings. Change a number, restart OctaviuX. Distances are in palm lengths (about 9 cm).
 
 [pointer]
-travel = 2.2         # hand travel that crosses the whole screen. Lower = faster cursor
-slow_gain = 0.4      # share of slow hand movement that reaches the cursor. Lower = finer control
-slow_speed = 150     # screen px/s: at or below this the slow gain applies
-fast_speed = 1100    # screen px/s: at or above this the cursor follows the hand fully
-recover_px = 400     # how quickly a fast move closes the gap that slow moves opened
+travel = 1.3         # hand travel that crosses the whole screen. Lower = faster cursor
+slow_gain = 0.24     # share of slow hand movement that reaches the cursor. Lower = finer control
+slow_speed = 250     # screen px/s: at or below this the slow gain applies
+fast_speed = 1850    # screen px/s: at or above this the cursor follows the hand fully
+recover_px = 680     # how quickly a fast move closes the gap that slow moves opened
 mincut = 0.9         # Hz. Lower = steadier when still, slightly slower
-beta = 0.006         # Higher = less lag when fast
+beta = 0.0035        # Higher = less lag when fast
 lead = 0.85          # share of the delay to predict away. Higher = snappier, may overshoot
 max_lead = 0.06      # s
-lead_speed = 300     # screen px/s: below this the prediction fades out
+lead_speed = 500     # screen px/s: below this the prediction fades out
 calm = 1.0           # how strongly the cursor adapts to the shake it measures. 0 = off, 1.5 = very calm
 glide = 0.004        # s, smoothing between camera frames
 
@@ -26,24 +26,26 @@ near = 0.45          # distance at which the cursor starts to brake for a click
 pinch_reach = 1.05   # fingertip must be this far from the palm, so a fist never clicks
 max_click_speed = 4  # palm lengths/s: no clicks while the hand is flying
 closing = 0.08       # gap shrinking this much per frame means a pinch has begun: freeze the cursor
-undo_px = 150        # a pinch nudges the hand. Undo nudges up to this many screen px
+undo_px = 250        # a pinch nudges the hand. Undo nudges up to this many screen px
 drag = 0.12          # move this far while pinching to start a drag
 start = 0.10         # move this far before scrolling starts
 scroll_gain = 2.3
-scroll_dead = 90     # screen px/s of hand movement ignored while scrolling
+scroll_dead = 150    # screen px/s of hand movement ignored while scrolling
 scroll_ease = 0.05   # s, how softly the page speeds up and slows down
+scroll_hold = 0.2    # hold two fingers this far out and the page keeps going. 9 = off
+scroll_max = 6000    # wheel units/s when held far out. 120 = one notch
 scroll_turn = 0.35   # s, pause this long to scroll the other way
 scroll_coast = 0.35  # s, how long a scroll keeps rolling after you let go
 coast_min = 500      # wheel units/s needed to keep rolling
-flick = 0.5          # distance of a three-finger flick
-flick_speed = 2.0    # palm lengths/s. Slower than this is not a flick
+flick = 0.18         # distance of a three-finger flick. 0.18 is a stroke of about 3.5 cm from start to stop
+flick_speed = 1.6    # palm lengths/s. Slower than this is not a flick
 flick_rest = 0.6     # s before the next flick, so moving back does not undo it
-zoom_start = 0.12    # open hand must grow or shrink this much (0.12 = 12%) to start zooming
-zoom_step = 0.07     # size change per zoom notch
+zoom_start = 0.08    # open hand must grow or shrink this much (0.08 = 8%) to start zooming
+zoom_step = 0.05     # size change per zoom notch
 zoom_still = 1.5     # palm lengths/s: sideways waving faster than this never zooms
 
 [ring]               # only for mode = "ring". Distances in palm lengths (about 9 cm)
-travel = 1.6         # hand travel that crosses the whole screen
+travel = 1.3         # hand travel that crosses the whole screen
 pull = 0.22          # pull a pinch this far to choose. About 2 cm
 show_s = 0.4         # s, hold a pinch this long to see the ring, or to open the ring behind a choice
 roll_s = 0.25        # s, hold a pull up or down this long to scroll smoothly. Shorter moves one page

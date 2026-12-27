@@ -45,14 +45,22 @@ def stroke(h, pos, palm, now):
     """One quick stroke of hand h: "left", "right", "up", "down" or None. palm: its length in units of pos."""
     c = h.cfg
     if now < h.quiet or h.cand is not None:
-        h.origin = None
+        h.origin, h.sunk = None, False
         return None
-    if h.origin is None or h.speed < c["flick_speed"]:
+    if h.speed < c["flick_speed"]:
         h.origin = pos                 # slow drift is not a flick, so the start follows the hand
+        if h.sunk:
+            h.origin, h.sunk, h.quiet = None, False, now + c["flick_rest"]
+            return "down"
         return None
+    if h.origin is None:
+        return None                    # a hand that comes into view fast is on its way, not making a stroke
     dx, dy = pos[0] - h.origin[0], pos[1] - h.origin[1]
     big, small = max(abs(dx), abs(dy)), min(abs(dx), abs(dy))
     if big < c["flick"] * palm or big < 1.5 * small:
+        return None
+    if dy == big:
+        h.sunk = True                  # counts when it stops in view, because a hand that is leaving goes down too
         return None
     h.origin, h.quiet = None, now + c["flick_rest"]               # the way back must not fire
     return ("left" if dx < 0 else "right") if abs(dx) > abs(dy) else ("up" if dy < 0 else "down")
@@ -83,6 +91,7 @@ class Second:
     def clear(self):
         self.count, self.cand, self.cand_n = 0, None, 0
         self.palm = self.pos = self.origin = None
+        self.sunk = False
         self.speed, self.vel, self.last_t = 0.0, (0.0, 0.0), 0.0
         self.quiet, self.seen = 0.0, None
         self.closed, self.ready, self.pinch_n = False, True, 0
@@ -152,7 +161,8 @@ class Gestures:
         self.aim = deque(maxlen=8)     # recent cursor positions, to undo the pinch's own nudge
         self.quiet = 0.0
         self.travel, self.way, self.rest = [0.0, 0.0], None, None
-        self.origin = None
+        self.held = self.far = 0.0     # how far the hand is held out in a scroll, and the furthest it was
+        self.origin, self.sunk = None, False    # where a stroke began, and whether one went down
         self.zoom_ref = None
         self.ctrl = False
 
@@ -184,7 +194,7 @@ class Gestures:
         """Leave the current action cleanly."""
         with self.out.lock:
             v = self.out.scroll_v
-            if self.count == 2 and max(map(abs, v)) > self.cfg["coast_min"]:
+            if self.count == 2 and self.held < self.cfg["scroll_hold"] and max(map(abs, v)) > self.cfg["coast_min"]:
                 self.out.coast = True  # a flicked page keeps rolling
             else:
                 self.out.halt()
@@ -193,6 +203,7 @@ class Gestures:
                 self.ctrl = False
         self.origin = self.zoom_ref = None
         self.travel, self.way, self.rest = [0.0, 0.0], None, None
+        self.held = self.far = 0.0     # how far the hand is held out in a scroll, and the furthest it was
 
     def _gap(self, s):
         """Thumb to the nearest raised fingertip."""
@@ -398,23 +409,31 @@ class Gestures:
             return
         # Nothing scrolls until the hand has clearly moved, so raising two fingers is harmless.
         self.travel = [self.travel[0] + step[0], self.travel[1] + step[1]]
-        if math.hypot(*self.travel) < c["start"] * self.palm * self.scale:
+        if self.way is None and math.hypot(*self.travel) < c["start"] * self.palm * self.scale:
             return
-        # The first stroke picks one direction. Bringing the hand back does not scroll back, so you
-        # stroke again and again as on a touchpad. A short pause lets you pick a new direction.
+        # The first move picks one direction. Hold the hand out there and the page keeps going, further is
+        # faster. Bringing it back a little stops the page and never scrolls back, so strokes work too.
+        # A short pause there lets you pick a new direction.
         v, dead = self.vel, c["scroll_dead"]
         if self.rest is None or math.dist(self.pos, self.rest) > c["start"] * self.palm * self.scale:
             self.rest, self.moved_at = self.pos, now         # by distance, because a still hand shakes fast but not far
-        elif now - self.moved_at > c["scroll_turn"]:
-            self.way, self.travel = None, [0.0, 0.0]
+        elif now - self.moved_at > c["scroll_turn"] and self.held < c["scroll_hold"]:
+            self.way, self.travel, self.held, self.far = None, [0.0, 0.0], 0.0, 0.0
         if self.way is None and math.hypot(*v) > dead:
             i = 0 if abs(self.travel[0]) > abs(self.travel[1]) else 1
             self.way = i, math.copysign(1, self.travel[i])
+            self.held = self.far = abs(self.travel[i]) / (self.palm * self.scale)
         # Content follows the hand: hand up moves the page up. 120 units = one wheel notch.
         goal = [0.0, 0.0]
         if self.way:
             i, sign = self.way
-            goal[1 - i] = c["scroll_gain"] * max(0.0, v[i] * sign - dead) * (sign if i else -sign)
+            self.held += step[i] * sign / (self.palm * self.scale)
+            self.far = max(self.far, self.held)
+            if self.held < self.far - c["start"]:
+                self.held = self.far = 0.0
+                self.rest, self.moved_at = self.pos, now
+            pull = min(1.0, max(0.0, self.held - c["scroll_hold"] / 2) / 0.6) if self.held > c["scroll_hold"] else 0.0
+            goal[1 - i] = max(c["scroll_gain"] * max(0.0, v[i] * sign - dead), c["scroll_max"] * pull ** 1.3) * (sign if i else -sign)
         with self.out.lock:
             self.out.coast, self.out.scroll_v = False, goal
 

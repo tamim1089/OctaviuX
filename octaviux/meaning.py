@@ -96,11 +96,16 @@ class Meaning:
             t = t.strip()
             if not t:
                 continue
-            a = self.part(t, named)
-            if a is None and out and out[-1].kind in ("app", "url"):
-                a = self.part("open " + t, named)
-            if a is None:
-                return []
+            rest, app = self.cmd.where(t)
+            a = self.cmd.one(t) if app else None
+            if a is None or not a.on:                        # in your own words, but maybe with an app: "show me youtube on chrome"
+                a = self.part(rest, named)
+                if a is None and out and out[-1].kind in ("app", "url"):
+                    a = self.part("open " + rest, named)
+                if a and app and (self.cmd.web(a) or a.kind in ("keys", "here", "close", "press", "find")):
+                    a.on = app
+            if a is None or not a.on and a.kind in ("app", "url") and self.cmd.lost(t, a.name):
+                return []                                    # better to listen again than to drop "on chrome"
             self.cmd.add(out, a)
         return out
 

@@ -71,11 +71,7 @@ class Desk:
         from evdev import ecodes
         self.dev, self.lock, self.e = dev, lock, ecodes
         self.warm = False
-        try:
-            web = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, timeout=3).stdout
-        except (OSError, subprocess.TimeoutExpired):
-            web = ""
-        self.browser = (BROWSER.search(web) or ["browser"])[0]
+        self.browsers, self.recent, self.default = {}, None, ""      # .desktop id -> name, the last one used, the system's choice
         try:
             self.table = json.loads(TABLE.read_text())       # name -> {id of the window, url, at}
         except (OSError, ValueError):
@@ -143,19 +139,34 @@ class Desk:
         overview(False)
         return None
 
-    def flip(self, name, url):
-        """Goes to an open tab of this site. Returns its window, or None when there is no such tab."""
+    def browser(self, on=None, site=""):
+        """Which browser to use: the one you named, one that shows the site, the one in front, the last one used
+        if it is still open, and only then the system's choice. Returns its .desktop id."""
+        wins = [] if on else look()
+        def owner(w):
+            return next((i for i, n in self.browsers.items() if self.same(n, i, w)), None) if w else None
+        shows = [w for w in wins if site and squeeze(site) in squeeze(w["title"])]
+        self.recent = (on[2] if on else owner(front(wins)) or next(filter(None, map(owner, shows)), None)
+                       or (self.recent if self.recent in map(owner, wins) else None) or self.default)
+        return self.recent
+
+    def flip(self, name, url, browser):
+        """Goes to an open tab of this site in that browser. Returns its window, or None when there is no such tab."""
         if name.lower() in VAGUE:
             return None
-        wins = [w for w in look() if BROWSER.search(w["app"]) and w["title"]]
+        app = self.browsers.get(browser, "browser")
+        wins = [w for w in look() if self.same(app, browser, w) and w["title"]]
         if not wins:
             return None
-        now = front(wins) or self.bring(self.browser, lambda w: BROWSER.search(w["app"]))
+        ids = {w["id"] for w in wins}
+        now = front(wins) or self.bring(app, lambda w: w["id"] in ids)
         if not now:
             return None
         word = squeeze(name)
         if word in squeeze(now["title"]):
             return now
+        if not BROWSER.search(now["app"]):
+            return None                                      # Firefox has no such tab search
         self.keys("ESC")                                     # an open box such as "Close all tabs?" must not get the Enter below
         self.keys("LEFTCTRL", "L")                           # if the tab search is slow, the text lands in the address bar, never in the page
         self.keys("LEFTCTRL", "LEFTSHIFT", "A")              # the browser's own tab search
@@ -256,17 +267,17 @@ class Desk:
         """True when it was open already and is now in front."""
         name = a.name[5:]
         if a.kind == "url":
-            return a.arg.startswith("http") and bool(self.flip(name, a.arg))
+            return a.arg.startswith("http") and bool(self.flip(name, a.arg, self.browser(a.on, name)))
         hit = [w for w in look() if self.same(name, a.arg, w)]
         ids = {w["id"] for w in hit}
         return bool(front(hit) or hit and self.bring(name, lambda w: w["id"] in ids))
 
-    def close(self, place):
+    def close(self, place, on=None):
         """Closes a site's tab or an app's window. Returns what to show."""
         kind, name, arg = place
         it = self.table.get(name)
         if arg.startswith("http"):
-            w = self.flip(name, arg)
+            w = self.flip(name, arg, self.browser(on, name))
             if not w or squeeze(name) not in squeeze(w["title"]):
                 return f"No {name} tab is open"              # never close a tab on a guess
             self.keys("LEFTCTRL", "W")

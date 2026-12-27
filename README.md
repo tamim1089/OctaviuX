@@ -40,7 +40,7 @@ A drawn hand drives the real program on a real GNOME desktop. Orange fingers are
 
     ./run.sh --ring
 
-This is the easier way to use your hand. There are no fingers to count and no strokes to make: you pinch, and the direction you pull decides what happens. With a 9 cm palm the settings ask for a pull of about 2 cm at any speed. A finger-count flick needs about 4.5 cm and has to be fast. To keep this mode, set `mode = "ring"` in `config.toml`.
+This is the easier way to use your hand. There are no fingers to count and no strokes to make: you pinch, and the direction you pull decides what happens. With a 9 cm palm the settings ask for a pull of about 2 cm at any speed. A finger-count flick needs about 3.5 cm and has to be quicker. To keep this mode, set `mode = "ring"` in `config.toml`.
 
 <table>
 <tr>
@@ -78,7 +78,7 @@ You never have to wait for the labels. Once you know that back is to the left, p
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/gif/right.gif" width="100%" alt="Right click. Two fingers up, tap your thumb."><br><b>Right click.</b> Two fingers up, tap your thumb.</td>
-<td width="50%" valign="top"><img src="docs/gif/scroll.gif" width="100%" alt="Scroll. Two fingers up, move your hand up or down. A quick stroke keeps the page rolling."><br><b>Scroll.</b> Two fingers up, move your hand up or down. A quick stroke keeps the page rolling.</td>
+<td width="50%" valign="top"><img src="docs/gif/scroll.gif" width="100%" alt="Scroll. Two fingers up, move your hand up or down. Hold it 2 cm out and the page keeps going. Come back 1 cm to stop."><br><b>Scroll.</b> Two fingers up, move your hand up or down. Hold it 2 cm out and the page keeps going. Come back 1 cm to stop.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/gif/zoom.gif" width="100%" alt="Zoom. Open hand, push toward the screen or pull back."><br><b>Zoom.</b> Open hand, push toward the screen or pull back.</td>
@@ -120,6 +120,7 @@ Say "Octavius" or "Octaviux" and he answers "Yes, master". Commands also work wi
 | press things | click sign in, press the save button, press control shift P |
 | have code or text written | write a python function that sorts a list, write an email to my teacher that I am sick |
 | find | find budget on this page, search weather in Dubai |
+| do it in a chosen app | open YouTube on Chrome, new tab in Firefox, close YouTube on Chrome, type hello in the text editor |
 | give a long order | get my screen ready for coding with the editor on the left and the browser on the right |
 | sound and light | volume up three times, mute, brighter |
 | fix | wrong, again, stop |
@@ -128,6 +129,8 @@ Say "Octavius" or "Octaviux" and he answers "Yes, master". Commands also work wi
 | what he opened | what did you start |
 | rest | stop listening, wake up |
 | end the program | quit, exit, goodbye Octavius, terminate yourself |
+
+Any order can end with "in" or "on" and an app. He brings that app to the front first, and stops if he cannot. When you name no browser, he uses the one in front, then the last one you used with him, then the system's default.
 
 A clear match runs at once. A close call shows up to three choices: say the number, or raise that many fingers and tap your thumb. Ordinary talk is ignored. Closing a window, locking, logging out, restarting and shutting down wait for "yes". So do buttons such as Delete, Send and Pay.
 
@@ -140,7 +143,8 @@ The same words use the right keys for the app in front: "copy" in a terminal doe
 |---|---|---|
 | 1 | move | cursor |
 | 1 | tap thumb to finger | left click. Stay closed and move to drag |
-| 2 | move | scroll. A quick flick keeps rolling |
+| 2 | move about 2 cm and hold | the page keeps scrolling, further is faster. Come back 1 cm to stop |
+| 2 | quick stroke | scroll. The page rolls on a little |
 | 2 | tap thumb to fingers | right click |
 | 3 | flick left or right | next or previous workspace |
 | 3 | flick up or down | overview, show desktop |
@@ -180,7 +184,7 @@ The WebRTC canceller subtracts what the speakers play, and a second-order high-p
 y(t)=\frac1M\sum_{i=1}^{M}x_i(t),\qquad \Delta\mathrm{SNR}\le 10\log_{10}M\ \text{dB}
 ```
 
-Your voice arrives almost in step at every microphone and keeps its level. Noise that differs between them partly cancels. Noise removal is left out because it saved no extra commands (Table II).
+Your voice arrives almost in step at every microphone and keeps its level. Noise that differs between them partly cancels. Noise removal is left out because it saved no extra commands (Table III).
 
 ### II. Scoring the sound
 
@@ -265,7 +269,7 @@ The button goes down at $`d<0.26`$ and up at $`d>0.42`$, the principle of a Schm
 Smoothing removes shake and adds lag. A One Euro filter [3] moves its cutoff $`f_c`$ with the speed $`v`$, because the eye sees shake in a slow cursor and lag in a fast one:
 
 ```math
-f_c=0.9+0.006\,|v|,\qquad \alpha=\frac{2\pi f_c\Delta t}{1+2\pi f_c\Delta t},\qquad \hat x_t=\hat x_{t-1}+\alpha\,(x_t-\hat x_{t-1})
+f_c=0.9+0.0035\,|v|,\qquad \alpha=\frac{2\pi f_c\Delta t}{1+2\pi f_c\Delta t},\qquad \hat x_t=\hat x_{t-1}+\alpha\,(x_t-\hat x_{t-1})
 ```
 
 The filter also measures how much the tracking shakes on this camera, in this light. A hand cannot reverse within 1/30 s, so what is left of three positions in a row after removing a straight line is error. With $`Q_{0.35}`$ the 35% quantile over the last second, which ignores real turns:
@@ -276,27 +280,39 @@ The filter also measures how much the tracking shakes on this camera, in this li
 
 Speed that $`\hat\sigma`$ alone explains does not raise $`f_c`$, and the cursor rests until the filtered hand leaves a circle of radius $`r`$. With 10 px of simulated shake a resting cursor wanders 1.0 px. Without this step it wanders 7.5 px.
 
-The gain $`G`$ passes 40% of a slow movement for fine work and all of a fast one:
+The gain $`G`$ passes 24% of a slow movement for fine work and all of a fast one:
 
 ```math
-G=0.4+0.6\,(3u^2-2u^3),\qquad u=\min\{1,\max\{0,\tfrac{|v|-150}{950}\}\}
+G=0.24+0.76\,(3u^2-2u^3),\qquad u=\min\{1,\max\{0,\tfrac{|v|-250}{1600}\}\}
 ```
 
 A picture is 45 to 58 ms old when it moves the cursor (measured live). The cursor $`c`$ is moved ahead along its velocity $`v_c`$ by most of that age $`a`$. The last factor turns this off for a slow hand, where it would only add shake:
 
 ```math
-c_{\text{shown}}=c+0.85\,v_c\min(a,\,60\,\text{ms})\,\min\{1,\tfrac{|v_c|}{300}\}
+c_{\text{shown}}=c+0.85\,v_c\min(a,\,60\,\text{ms})\,\min\{1,\tfrac{|v_c|}{500}\}
 ```
 
 <p align="center"><img src="docs/fig/cursor.svg" width="640" alt="Four panels: a fast reach, a still hand, gain and cutoff against speed, and lag against shake for 252 settings with the chosen one marked."></p>
 
-**Fig. 5.** The shipped cursor code on a simulated hand. The gain is 1 in (a), (b) and (d). In (b) the blue line lies under the red one. In (d) lower left is better, and the lead moves the points left.
+**Fig. 5.** The shipped cursor code on a simulated hand. The gain is 1 in (a), (b) and (d). In (b) the blue line lies under the red one. In (d) lower left is better, and the lead moves the points left. The figure and the 10 px example were made when the screen took 2.2 palms of hand travel. It now takes 1.3. All speeds in the formulas grew by the same factor, so a slow hand gets the same precision per cm and only fast moves reach further.
+
+**TABLE II**
+
+| Action with raised fingers | Hand movement before | Now |
+|---|---:|---:|
+| cross 1600 px in 0.6 s | 18 cm | 11 cm |
+| three-finger flick | 7 cm | 3.5 cm |
+| scroll 60 wheel notches | 84 cm in strokes | 3 cm, held for 3 s |
+| swipes set off by raising the hand, of 40 | 35 | 0 |
+| swipes set off by lowering the hand, of 40 | 40 | 0 |
+
+Simulated hand with a 9 cm palm and shake of 1.0 to 1.2% of it. A resting cursor shakes 0.49 px where it shook 0.45 px, with shake of 1.5%. A flick down now counts when the hand stops in view, and no flick counts until the hand has slowed down once, so arriving and leaving do nothing.
 
 ### VI. Two inputs, one moment
 
 A word is understood after it was spoken, and by then the hand has moved. The cursor keeps its last 2 s, and a spoken click uses the place at the moment $`t_s`$ when the word ended, $`c(t_s)`$, as in Bolt's "Put-that-there" [4]. It waits up to 1.5 s for a drag to finish. Voice actions pass through one queue, and a lock lets only one input move the mouse at a time.
 
-With two hands, the first sets the place and the second sets what happens there [5]. For zoom, the distance $`D`$ between them gives one step per 0.07 of $`\ln(D/D_0)`$, which is a 7% change at any distance.
+With two hands, the first sets the place and the second sets what happens there [5]. For zoom, the distance $`D`$ between them gives one step per 0.05 of $`\ln(D/D_0)`$, which is a 5% change at any distance.
 
 ### VII. Reading fewer pictures
 
@@ -322,7 +338,7 @@ The four straight ways are 5° wider, because hands hit them more easily, and th
 
 ### IX. What each choice was compared with
 
-**TABLE II**
+**TABLE III**
 
 | Stage | Used | Compared with | Used | Other |
 |---|---|---|---:|---:|

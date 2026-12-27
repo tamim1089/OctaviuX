@@ -125,6 +125,41 @@ def test_keys_code_and_buttons():
     assert kinds("find budget on this page") == ["find"] and kinds("type hello and press enter") == ["type", "keys"]
 
 
+def test_any_order_can_name_the_app():
+    d = Commands({"google chrome": "google-chrome", "brave web browser": "brave-browser", "terminal": "org.gnome.Terminal", "text editor": "org.gnome.TextEditor"})
+    def got(t): return [(a.name, a.on and a.on[2]) for a in d.every(t)]
+    for t in ("open youtube on chrome", "open youtube in the chrome browser", "in google chrome open youtube", "use chrome to open youtube", "open chrome and go to youtube"):
+        assert got(t) == [("Open Youtube", "google-chrome")], (t, got(t))
+    assert got("open youtube and gmail in brave") == [("Open Youtube", "brave-browser"), ("Open Gmail", "brave-browser")]
+    assert got("go to youtube on chrome and search for piano") == [("Search piano", "google-chrome")]
+    for t, want in (("new tab in chrome", "New tab"), ("close youtube on chrome", "Close Youtube"), ("click sign in in chrome", "Click sign in"), ("find budget in chrome", "Find budget")):
+        assert got(t) == [(want, "google-chrome")], (t, got(t))
+    assert got("type hello in the text editor") == [("Type", "org.gnome.TextEditor")]
+    for t in ("open youtube", "zoom in", "type i am on my way home", "write a python script in python"):
+        assert [on for _, on in got(t)] == [None], (t, got(t))
+    assert d.finished("open youtube") is None               # "... on chrome" may still come
+
+
+def test_the_browser_you_use_comes_before_the_default():
+    from octaviux import desk as K
+    k = K.Desk.__new__(K.Desk)
+    k.browsers, k.default, k.recent = {"google-chrome": "google chrome", "brave-browser": "brave web browser"}, "brave-browser", None
+    chrome, brave, files = ({"id": a, "app": a, "title": t, "front": False} for a, t in (("Google Chrome", "New Tab"), ("Brave Web Browser", "Wikipedia"), ("Files", "Home")))
+    look, K.look = K.look, lambda *a: wins
+    try:
+        wins = [files | {"front": True}]
+        assert k.browser() == "brave-browser"
+        assert k.browser(("app", "Google Chrome", "google-chrome")) == "google-chrome"
+        assert k.browser() == "brave-browser"               # chrome is not open any more
+        wins = [chrome | {"front": True}, brave]
+        assert k.browser() == "google-chrome"
+        wins = [chrome, brave, files | {"front": True}]
+        assert k.browser() == "google-chrome"               # the last one used
+        assert k.browser(site="wikipedia") == "brave-browser"       # it is open there already
+    finally:
+        K.look = look
+
+
 def test_same_words_other_app():
     copy = c.parse("copy")[0].arg
     assert copy["terminal"] == [(C, S, e.KEY_C)] and copy[""] == [(C, e.KEY_C)]        # Ctrl+C would stop the program in a terminal

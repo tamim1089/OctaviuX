@@ -29,7 +29,7 @@ from .mic import BLOCK, RATE, Mic
 LEARNED = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "octaviux/learned.json"
 LEAD = ("hello", "hi", "i want you to", "i want to", "would you", "will you", "and", "then", "and then", "please", "can you", "could you", "okay", "now", "hey", "um", "uh", "so", *NAMES)
 OPEN_ENDED = ("open", "launch", "start", "go to", "show me", "switch to", "and", "then", "for", "the", "to", "search",
-              "type", "write", "google", "my", "click", "press", "find", "a", "with", "that")
+              "type", "write", "google", "my", "click", "press", "find", "a", "with", "that", " in", " on", " using")
 HELP = ["open files, open youtube", "next workspace, show desktop", "scroll down, keep scrolling", "click, right click, hold, drop",
         "volume up three times", "search youtube for ...", "type ...", "again, wrong, stop", "show grid, stop listening"]
 
@@ -80,6 +80,7 @@ class Voice:
         self.short = Phrases(ANSWERS, self.net.tokens, LEAD)
         self.big, self.mean, self.folder = None, None, folder
         self.desk = Desk(dev, lock)
+        self.desk.browsers, self.desk.default = self.cmd.browsers, self.cmd.browser
         self.brain = Brain(folder.parent / "llm", cfg["threads"])
         self.sure_of, self.usual, self.level_now = "", None, None                 # the phrase heard twice in a row, how loud you usually are in dB
         self.reply = Reply(folder.parent.parent / "voice", cfg["replies"])
@@ -290,7 +291,7 @@ class Voice:
                 return
         if t in ANSWERS and not self.open_question():
             return                                          # "yes" with nothing asked is not for us
-        if first and gap > self.enough(first[0]) and (len(top) < 2 or gap - top[1][2] > c["margin"]):
+        if first and not self.cmd.lost(t, first[0]) and gap > self.enough(first[0]) and (len(top) < 2 or gap - top[1][2] > c["margin"]):
             return self.do(first[1], text, ended, top[1:4])
         said = after_name(text)
         if said is not None:                                # his name is in it, so it is for him
@@ -432,7 +433,7 @@ class Voice:
             self.until, self.label = time.monotonic() + self.cfg["ask_s"], "Say yes or no"
             self.reply("sure")
             return
-        self._close(a.name)
+        self._close(a.name + (f" in {a.on[1]}" if a.on else ""))
         if self.level_now is not None:                      # learn how loud you are, so far voices are not asked about
             self.usual = self.level_now if self.usual is None else 0.8 * self.usual + 0.2 * self.level_now
         try:
@@ -550,7 +551,20 @@ class Voice:
                 self.reply("sorry")
                 self.log("failed", a.name, type(x).__name__, x)
 
+    def reach(self, app):
+        """Puts the named app in front, and opens it first when needed. False when that did not work."""
+        a = Action("app", "Open " + app[1], app[2])
+        if not self.desk.show(a):
+            before = look()
+            subprocess.Popen(["gtk-launch", a.arg], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            self.desk.arrive(before)
+        w = front(look())
+        return bool(w and self.desk.same(app[1], app[2], w))
+
     def perform(self, a):
+        if a.on and a.kind not in ("url", "search", "close") and not self.reach(a.on):
+            self.label = f"I cannot reach {a.on[1]}"         # keys must never land in another app
+            return
         if a.kind == "keys":
             if a.name in ("Maximize", "Left half", "Right half"):       # Ubuntu undoes a snap that is asked for twice, so start fresh
                 self.desk.keys("LEFTMETA", "DOWN")
@@ -603,13 +617,16 @@ class Voice:
         elif a.kind == "plan":
             self.plan(a)
         elif a.kind == "close":
-            self.label = self.desk.close(a.arg)
+            self.label = self.desk.close(a.arg, a.on)
         elif a.kind in ("app", "url") and self.desk.show(a):
             self.label = f"{a.name[5:]} was open already"
         else:
             before = self.desk.before(a)
-            cmd = {"app": lambda: ["gtk-launch", a.arg], "url": lambda: ["xdg-open", a.arg], "run": lambda: a.arg,
-                   "search": lambda: ["xdg-open", a.arg[0] + quote(a.arg[1])]}[a.kind]()
+            if a.kind == "app" and a.arg in self.desk.browsers:
+                self.desk.recent = a.arg
+            url = a.arg[0] + quote(a.arg[1]) if a.kind == "search" else a.arg
+            app = a.on and a.on[2] if a.kind == "url" and not a.arg.startswith("http") else self.desk.browser(a.on, a.name[5:] if a.kind == "url" else "") if a.kind in ("url", "search") else None
+            cmd = {"app": ["gtk-launch", url], "run": url}.get(a.kind) or (["gtk-launch", app, url] if app else ["xdg-open", url])
             p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                  start_new_session=True)
             threading.Thread(target=self._check, args=(p, a.name), daemon=True).start()
