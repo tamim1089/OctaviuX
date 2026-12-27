@@ -124,7 +124,7 @@ STARTS = re.compile(r"^(?!.*\b(?:not|never|don't|didn't|said|told|asked)\b).+? (
 GREEDY = ("type", "search", "code", "text", "find")          # their words run on, so "and" does not end them
 SIZE = r"(maximize|minimize|full screen)"
 BIG = r"(?:big|bigger|large|larger|full|full size)"
-CALLED = re.compile(r"\b(?:[ao]r?[ck]?ta[vf]\w*(?: (?:x|us|ux|is|you))?|oct of you)\b")       # his name as the model may write it
+CALLED = re.compile(r"\b(?:o tavi\w*|[ao]r?[ck]?ta[vf]\w*(?: (?:x|us|ux|is|you))?|oct of you)\b")       # his name as the model may write it
 ENDS_HIM = re.compile(r"(?:quit|exit|close|shut down|turn off|terminate|kill|end|goodbye|bye)")
 POLITE = re.compile(r"\b(?:hello|hi|for me|right now|quickly|thank you|thanks|my friend|i want to|i need you to|go ahead and)\b")
 DICTATED = re.compile(r"\b(?:type|write|dictate|search|google|look up)\b.*")
@@ -155,7 +155,7 @@ def after_name(text):
     if not m:
         return None
     rest = t[m.end():].strip()
-    said = clean(rest or t[:m.start()])
+    said = re.sub(r"^opened ", "open ", clean(rest or t[:m.start()]))      # "Octavius, open" is often heard as "opened"
     # "Shut down, Octavius" ends him. "Octavius, shut down" still means the laptop, and that asks first.
     return "quit" if said in ("goodbye", "bye") or not rest and ENDS_HIM.fullmatch(said) else said
 

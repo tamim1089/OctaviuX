@@ -104,7 +104,7 @@ class Meaning:
                     a = self.part("open " + rest, named)
                 if a and app and (self.cmd.web(a) or a.kind in ("keys", "here", "close", "press", "find")):
                     a.on = app
-            if a is None or not a.on and a.kind in ("app", "url") and self.cmd.lost(t, a.name):
+            if a is None or not a.on and (app or a.kind in ("app", "url") and self.cmd.lost(t, a.name)):
                 return []                                    # better to listen again than to drop "on chrome"
             self.cmd.add(out, a)
         return out

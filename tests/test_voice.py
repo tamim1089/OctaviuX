@@ -62,6 +62,8 @@ def test_his_name_and_polite_words():
     assert after_name("Open files, Octaviux") == "open files"
     assert after_name("Hello Octavius") == "" and after_name("open files") is None
     assert after_name("Octavius, type hello please call me now") == "type hello please call me now"
+    assert after_name("Octavius opened YouTube using Chrome.") == "open youtube using chrome"
+    assert after_name("O tavious open YouTube using Firefox.") == "open youtube using firefox"
 
 
 def test_closing_by_name():
@@ -83,6 +85,7 @@ def test_own_words():
         assert [a.name for a in m(t, True)] == w, (t, m(t, True))
     for t in ("she told me the music was too loud last night", "close the door behind you", "we watched a movie on netflix"):
         assert not m(t), t
+    assert not m("can you open in the chrome browser", True)        # the site was not heard, so nothing else may run
 
 
 def test_his_lines_are_16_bit():
