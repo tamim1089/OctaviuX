@@ -26,6 +26,8 @@ def test_two_commands_run_in_order():
 def test_half_understood_sentence_does_not_run():
     assert not c.every("blorp files and then volume up") and len(c.every("open files and then volume up")) == 2
     assert len(c.every("search salt and pepper")) == 1
+    a = c.every("go to youtube and search for piano music")
+    assert len(a) == 1 and "youtube" in a[0].arg[0] and not c.every("blorp files and search for cats")
 
 
 def test_ordinary_talk_does_nothing():

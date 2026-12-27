@@ -190,7 +190,7 @@ class Commands:
 
     def __init__(self, app_index=None):
         self.apps = apps() if app_index is None else app_index
-        self.fixed, self.memo = {}, {}
+        self.fixed, self.memo, self.joined = {}, {}, 0
         for table, kind in ((KEYS, "keys"), (RUN, "run"), (CLICKS, "click"), (CONTROL, "control")):
             for phrases, v in table.items():
                 for p in phrases.split("|"):
@@ -281,9 +281,18 @@ class Commands:
             best.ask = True
         return best
 
+    def add(self, out, a):
+        """"Go to youtube and search for piano" is one search on YouTube, not two actions."""
+        site = out[-1].name.lower()[5:] if out and out[-1].kind == "url" else ""
+        if a.kind == "search" and site in ("youtube", "wikipedia", "google"):
+            out.pop()
+            self.joined += 1
+            a = self.one(f"search {site} for {a.arg[1]}")
+        out.append(a)
+
     def parse(self, text):
         """A sentence -> list of actions. 'open files and then volume up' gives two."""
-        t = clean(text)
+        t, self.joined = clean(text), 0
         whole = self.one(t)
         if whole and (whole.score >= 95 or whole.kind in ("type", "search")):
             return [whole]
@@ -293,14 +302,13 @@ class Commands:
             if a is None and out and out[-1].kind in ("app", "url"):      # "open files and firefox"
                 a = self.one("open " + part.strip())
             if a:
-                out.append(a)
+                self.add(out, a)
         return out or ([whole] if whole else [])
 
     def every(self, text):
         """Like parse(), but nothing unless every part of the sentence was understood."""
         t, acts = clean(text), self.parse(text)
-        whole = len(acts) == 1 and acts[0].kind in ("type", "search")
-        return acts if whole or len(acts) == len(re.split(r"\b(?:and then|then|and)\b", t)) or self.one(t) else []
+        return acts if len(acts) + self.joined == len(re.split(r"\b(?:and then|then|and)\b", t)) or self.one(t) else []
 
     def exact(self, phrase):
         """A phrase from phrases() or ANSWERS -> its action, remembered after the first time."""

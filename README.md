@@ -185,6 +185,8 @@ A short word has few steps in which to disagree with the sound, so it must fit m
 
 He acts before you stop talking when $`g_1>-4`$, $`g_1-g_2>6`$ and no longer phrase begins the same way. He must also hear the same match twice, 0.16 s apart. Otherwise he waits for silence: 320 ms after a clear match, 650 ms after an unclear one, 900 ms after an unfinished one such as "open".
 
+Orders in your own words go to a small sentence model, all-MiniLM-L6-v2. It turns a sentence into 384 numbers, and sentences with the same meaning get similar numbers. The order is the example with the largest cosine, 0.6 or more after his name and 0.8 or more without it. "Left" and "right" get similar numbers too, so opposites are also compared as words. Names of apps and sites are found first, anywhere in the sentence.
+
 ### IV. From picture to hand
 
 The palm detector runs only while a hand is missing. After that, the 21 points of one picture place the crop for the next [2]. A dark crop with mean brightness $`m`$ is blurred lightly and brightened so that its mean moves to 110 of 255:
@@ -192,6 +194,8 @@ The palm detector runs only while a hand is missing. After that, the 21 points o
 ```math
 x'=x^{1/\gamma},\qquad \gamma=\frac{\ln(m/255)}{\ln(110/255)},\qquad 1\le\gamma\le4
 ```
+
+Your screen lights your hand more than the room, so the picture's average can look right while the hand is white. The camera is therefore set from the brightness of the hand crop, in six steps read from the camera's own limits. It goes one step up below 70 and one step down above 185. The steps are 1.3 to 1.9 times apart and the band is 2.6 times wide, so it does not flip back and forth. While a hand is missing, the picture is also tried darkened. On 14 washed-out test pictures this found 12 hands, and 5 without it.
 
 A finger $`f`$ counts as raised when its tip is clearly farther from the wrist $`p_0`$ than its knuckle is. The tap gap $`d`$ runs from the thumb tip $`p_4`$ to the fingertip. Both are ratios, so your distance from the camera drops out:
 
@@ -213,6 +217,14 @@ Smoothing removes shake and adds lag. A One Euro filter [3] moves its cutoff $`f
 ```math
 f_c=0.9+0.006\,|v|,\qquad \alpha=\frac{2\pi f_c\Delta t}{1+2\pi f_c\Delta t},\qquad \hat x_t=\hat x_{t-1}+\alpha\,(x_t-\hat x_{t-1})
 ```
+
+The filter also measures how much the tracking shakes on this camera, in this light. A hand cannot reverse within 1/30 s, so what is left of three positions in a row after removing a straight line is error. With $`Q_{0.35}`$ the 35% quantile over the last second, which ignores real turns:
+
+```math
+\hat\sigma=\frac{Q_{0.35}\,|x_t-2x_{t-1}+x_{t-2}|}{0.4538\,\sqrt6},\qquad r=1.6\,\hat\sigma\sqrt{\frac{\alpha}{2-\alpha}}
+```
+
+Speed that $`\hat\sigma`$ alone explains does not raise $`f_c`$, and the cursor rests until the filtered hand leaves a circle of radius $`r`$. With 10 px of simulated shake a resting cursor wanders 1.0 px. Without this step it wanders 7.5 px.
 
 The gain $`G`$ passes 40% of a slow movement for fine work and all of a fast one:
 

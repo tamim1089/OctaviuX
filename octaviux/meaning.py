@@ -101,9 +101,7 @@ class Meaning:
                 a = self.part("open " + t, named)
             if a is None:
                 return []
-            if a.kind == "search" and out and out[-1].kind == "url" and out[-1].name.lower()[5:] in ("youtube", "wikipedia", "google"):
-                a = self.cmd.one(f"search {out.pop().name.lower()[5:]} for {a.arg[1]}")      # "go to youtube and search for ..."
-            out.append(a)
+            self.cmd.add(out, a)
         return out
 
     def part(self, t, named):
