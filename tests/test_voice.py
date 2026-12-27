@@ -53,6 +53,15 @@ def test_his_name_and_polite_words():
     assert after_name("Octavius, type hello please call me now") == "type hello please call me now"
 
 
+def test_his_lines_are_16_bit():
+    """paplay turns 24-bit FLAC into silence or loud static."""
+    files = list((Path(__file__).resolve().parent.parent / "voice").glob("*.flac"))
+    assert files
+    for f in files:
+        b = f.read_bytes()[:22]
+        assert ((b[20] & 1) << 4 | b[21] >> 4) + 1 == 16, f.name
+
+
 def test_every_phrase_has_an_action():
     assert all(c.exact(p) for p in c.phrases() + ANSWERS + NAMES)
 
