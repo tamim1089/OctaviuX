@@ -70,8 +70,8 @@ RUN = {
     "restart computer|restart the laptop|reboot": ("!Restart", ["systemctl", "reboot"]),
     "shut down|shut down the laptop|power off": ("!Shut down", ["systemctl", "poweroff"]),
 }
-CLICKS = {"click|left click|click it|click that": ("Click", e.BTN_LEFT, 1), "double click": ("Double click", e.BTN_LEFT, 2),
-          "right click": ("Right click", e.BTN_RIGHT, 1), "middle click": ("Middle click", e.BTN_MIDDLE, 1)}
+CLICKS = {"click|left click|click it|click that|click this|click here|press this|select this": ("Click", e.BTN_LEFT, 1), "double click|open this|open that|open it": ("Double click", e.BTN_LEFT, 2),
+          "right click|right click this|show options": ("Right click", e.BTN_RIGHT, 1), "middle click": ("Middle click", e.BTN_MIDDLE, 1)}
 # His name, the ways people say it and the ways the model may write it.
 NAMES = ["octavius", "octavious", "octaviux", "octavia", "octavias", "octavio", "octavian", "octavius x", "octavia x", "octavy us",
          "octavy ux", "octave us", "octavus", "octaves", "octavios", "octa vius", "octa vias", "octavia is", "octavia us"]
@@ -79,7 +79,7 @@ CONTROL = {"yes|yeah|yep|do it|confirm|sure": "yes", "no|nope|don't": "no",
            "cancel|stop|never mind|cancel that|stop that": "cancel",
            "stop listening|go to sleep": "sleep", "start listening|wake up": "wake",
            "wrong|not that|take it back|undo that": "no", "again|repeat|once more|do it again|one more time": "again",
-           "hold|grab|grab it|pick it up|start dragging": "hold", "drop|drop it|let go|release|put it there": "drop",
+           "hold|grab|grab it|grab this|pick it up|start dragging|move this|take this": "hold", "drop|drop it|let go|release|put it there|put it here|drop it here": "drop",
            "keep scrolling|keep scrolling down": "roll down", "keep scrolling up": "roll up", "faster": "faster",
            "slower": "slower", "show grid|grid": "grid", "hide grid": "cancel",
            "what can i say|help|show commands": "help"}
@@ -109,10 +109,34 @@ FILLER = re.compile(r"\b(?:please|hey|okay|ok|um|uh|now|can you|could you|would 
 NUM = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "once": "1", "twice": "2"}
 
 
+CALLED = re.compile(r"\b(?:[ao]r?[ck]?ta[vf]\w*(?: (?:x|us|ux|is|you))?|oct of you)\b")       # his name as the model may write it
+POLITE = re.compile(r"\b(?:hello|hi|for me|right now|quickly|thank you|thanks|my friend|i want to|i need you to|go ahead and)\b")
+DICTATED = re.compile(r"\b(?:type|write|dictate|search|google|look up)\b.*")
+
+
+def plain(text):
+    t = re.sub(r"[^a-z0-9' ]+", " ", text.lower().replace("’", "'"))
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def clean(text):
-    t = text.lower().replace("’", "'")
-    t = re.sub(r"[^a-z0-9' ]+", " ", t)
-    return re.sub(r"\s+", " ", FILLER.sub(" ", t)).strip()
+    """Without greetings and polite words. Words to type or search for stay exactly as said."""
+    t = plain(text)
+    m = DICTATED.search(t)
+    keep = m[0] if m and not polish(t[:m.start()]) else ""
+    t = keep or polish(t)
+    return re.sub(r"(^|\band )lunch ", r"\1launch ", t)       # "launch" is often heard as "lunch"
+
+
+def polish(t):
+    return re.sub(r"\s+", " ", FILLER.sub(" ", POLITE.sub(" ", t))).strip()
+
+
+def after_name(text):
+    """What was said to him, without his name. None when his name is not in the sentence."""
+    t = plain(text)
+    m = CALLED.search(t)
+    return clean(t[m.end():] or t[:m.start()]) if m else None
 
 
 def squash(s):
@@ -257,6 +281,12 @@ class Commands:
             if a:
                 out.append(a)
         return out or ([whole] if whole else [])
+
+    def every(self, text):
+        """Like parse(), but nothing unless every part of the sentence was understood."""
+        t, acts = clean(text), self.parse(text)
+        whole = len(acts) == 1 and acts[0].kind in ("type", "search")
+        return acts if whole or len(acts) == len(re.split(r"\b(?:and then|then|and)\b", t)) or self.one(t) else []
 
     def exact(self, phrase):
         """A phrase from phrases() or ANSWERS -> its action, remembered after the first time."""

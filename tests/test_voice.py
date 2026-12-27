@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from octaviux.commands import ANSWERS, NAMES, REVERSE, Commands
+from octaviux.commands import ANSWERS, NAMES, REVERSE, Commands, after_name
 
 c = Commands()
 
@@ -23,6 +23,11 @@ def test_two_commands_run_in_order():
     assert names("new tab and paste") == ["New tab", "Paste"]
 
 
+def test_half_understood_sentence_does_not_run():
+    assert not c.every("blorp files and then volume up") and len(c.every("open files and then volume up")) == 2
+    assert len(c.every("search salt and pepper")) == 1
+
+
 def test_ordinary_talk_does_nothing():
     for t in ("i think we should eat now", "she wants to save money for the summer", "he cut the paper in half"):
         assert not c.parse(t), t
@@ -31,6 +36,13 @@ def test_ordinary_talk_does_nothing():
 def test_risky_actions_ask_first():
     for t in ("close window", "shut down", "restart", "log out", "lock the screen"):
         assert c.parse(t)[0].ask, t
+
+
+def test_his_name_and_polite_words():
+    assert after_name("Hello, Octavios. Lunch Chrome for me.") == "launch chrome"     # heard from a real person
+    assert after_name("Open files, Octaviux") == "open files"
+    assert after_name("Hello Octavius") == "" and after_name("open files") is None
+    assert after_name("Octavius, type hello please call me now") == "type hello please call me now"
 
 
 def test_every_phrase_has_an_action():

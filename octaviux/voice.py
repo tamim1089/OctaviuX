@@ -17,13 +17,13 @@ from urllib.parse import quote
 import numpy as np
 import sherpa_onnx
 
-from .commands import ANSWERS, NAMES, REVERSE, Action, Commands, clean, squash
+from .commands import ANSWERS, NAMES, REVERSE, Action, Commands, after_name, clean, squash
 from .device import LEFT
 from .hear import Net, Phrases, greedy
 from .mic import BLOCK, RATE, Mic
 
 LEARNED = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "octaviux/learned.json"
-LEAD = ("and", "then", "and then", "please", "can you", "could you", "okay", "now", "hey", "um", "uh", "so", *NAMES)
+LEAD = ("hello", "hi", "i want you to", "i want to", "would you", "will you", "and", "then", "and then", "please", "can you", "could you", "okay", "now", "hey", "um", "uh", "so", *NAMES)
 OPEN_ENDED = ("open", "launch", "start", "go to", "show me", "switch to", "and", "then", "for", "the", "to", "search",
               "type", "write", "google", "my")
 HELP = ["open files, open youtube", "next workspace, show desktop", "scroll down, keep scrolling", "click, right click, hold, drop",
@@ -57,7 +57,10 @@ class Reply:
 
 
 class Voice:
-    def __init__(self, cfg, folder, dev, lock, grid=None, log=None):
+    def __init__(self, cfg, folder, dev, lock, grid=None, log=None, hand=None):
+        """hand: the cursor's Output when a camera is used, so words and pointing can be matched in time."""
+        self.hand, self.spoke = hand, 0.0
+        self.hand_busy = lambda: False                      # True while the hand is clicking or dragging
         self.cfg, self.dev, self.lock, self.grid = cfg, dev, lock, grid
         self.log = log or (lambda *a: None)
         self.cmd = Commands()
@@ -237,26 +240,50 @@ class Voice:
             return                                          # "yes" with nothing asked is not for us
         if first and gap > self.enough(first[0]) and (len(top) < 2 or gap - top[1][2] > c["margin"]):
             return self.do(first[1], text, ended, top[1:4])
-        parts = self.cmd.parse(text)
-        if len(parts) > 1 and all(p.score >= 95 for p in parts):
+        said = after_name(text)
+        if said is not None:                                # his name is in it, so it is for him
+            return self.addressed(said, top, x, text, ended)
+        if ended < self.after:
+            return                                          # the tail of what he just did
+        parts = self.cmd.every(text)
+        if not parts and (first and gap > c["ask"] * 1.6 and len(t.split()) < 7 or self.cmd.parse(text)):
+            parts = self.cmd.every(self.text(x))            # nearly a command: the larger model listens again
+        if parts and all(p.score >= 95 for p in parts):
             for p in parts:
                 self.do(p, text, ended)
             return
+        for r in top[:4]:                                   # both models point at the same action
+            if r[2] > max(gap - 12, c["ask"]) and any((p.kind, p.name) == (r[1].kind, r[1].name) for p in parts):
+                return self.do(r[1], text, ended, [q for q in top[:4] if q is not r])
         near = c["ask"] * (1.5 if time.monotonic() < self.called else 1)      # after his name he tries harder
-        if first and gap > near and ended > self.after:  # close: let the larger model settle it
-            second = self.cmd.parse(self.text(x))
-            if second and all(p.score >= 95 for p in second) and second[0].kind in ("type", "search"):
-                for p in second:
-                    self.do(p, text, ended)
-                return
-            for phrase, a, g in top[:4]:
-                if any((s.kind, s.name) == (a.kind, a.name) for s in second) and g > gap - 12:
-                    return self.do(a, text, ended, [r for r in top[:4] if r[1] is not a])
+        if first and gap > max(near, -6 - 2 * len(first[0])):
             return self.ask("Did you mean", [r for r in top[:3] if r[2] > gap - 8 and r[1].arg != "name"], t)
         # Anything else is you talking to somebody. Show it only when it was nearly a command.
         if first and gap > c["ask"] * 1.6 and len(t.split()) < 5:
             self.label = "Did not catch that"
             self.log("ignored", text, f"{first[0]} {gap:.0f}")
+
+    def addressed(self, said, top, x, text, ended):
+        """He was called by name. Do it, ask, or say it was not clear, but never stay silent."""
+        if not said:
+            return self.control("name")
+        rows = []
+        for words in (said, None):
+            if words is None or words.startswith(("type ", "write ", "search ", "google ")):
+                words = after_name(self.text(x)) or clean(self.text(x)) or said      # the larger model's version
+            parts = self.cmd.every(words)
+            if parts and all(p.score >= 90 for p in parts):
+                for p in parts:
+                    self.do(p, text, ended)
+                return
+            rows += [(words, p, 0) for p in self.cmd.parse(words)]
+        rows += [r for r in top if r[1].arg != "name" and r[2] > self.cfg["ask"] * 2]
+        one_each = {(r[1].kind, r[1].name): r for r in reversed(rows)}
+        if one_each:
+            return self.ask("Did you mean", list(one_each.values())[::-1][:3], said)
+        self.label = "Say it once more"
+        self.reply("again")
+        self.log("did not understand", text)
 
     def _run_text(self, text, ended):
         for a in self.cmd.parse(text):
@@ -301,7 +328,7 @@ class Voice:
             self.log("could not save what I learned", x)
 
     def do(self, a, text, ended, others=(), sure=False):
-        self.heard = text
+        self.heard, self.spoke = text, ended
         if a.kind == "control":
             return self.control(a.arg)
         if a.ask and not sure:
@@ -342,6 +369,8 @@ class Voice:
             self.do(self.last, self.heard, time.monotonic(), sure=True)
         elif w in ("hold", "drop"):
             with self.lock:
+                if w == "hold":
+                    self.aim(self.spoke)
                 self.dev.button(LEFT, w == "hold")
             self.held = w == "hold"
             self.label = "Holding, say drop" if self.held else "Dropped"
@@ -358,6 +387,12 @@ class Voice:
             self._close("Listening" if self.awake else "Asleep, say wake up")
         elif w == "help":
             self.card, self.until, self.options, self.phrases = ["You can say"] + HELP, time.monotonic() + 12, [None], [""]
+
+    def aim(self, t):
+        """Put the cursor where the hand pointed at time t. By the time a word is understood the hand
+        has often moved on (Bolt, "Put-that-there", 1980)."""
+        if self.hand and self.hand.active and time.monotonic() - t < 2:
+            self.dev.move(*self.hand.where(t))
 
     def move(self, x, y):
         with self.lock:
@@ -394,6 +429,10 @@ class Voice:
         while self.running:
             a, ended, others = self.todo.get()
             t = time.monotonic()
+            if a.kind == "click":
+                while self.hand_busy() and time.monotonic() - t < 1.5:      # let the hand finish its drag first
+                    time.sleep(0.01)
+            self.spoke = ended
             try:
                 self.perform(a)
                 self.last, self.last_t, self.last_alt = a, time.monotonic(), others
@@ -412,6 +451,7 @@ class Voice:
                     time.sleep(0.07)
         elif a.kind == "click":
             with self.lock:
+                self.aim(self.spoke)
                 for _ in range(a.arg[1]):
                     self.dev.button(a.arg[0], True)
                     self.dev.button(a.arg[0], False)

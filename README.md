@@ -1,6 +1,6 @@
 # OctaviuX
 
-Control the GNOME desktop with your voice, your hands, or both. Everything runs on the laptop. No sound or picture is saved or sent anywhere.
+Control the GNOME desktop with your voice, one hand, two hands, or all together. Everything runs on the laptop. No sound or picture is saved or sent anywhere.
 
     git clone https://github.com/tamim1089/OctaviuX.git
     cd OctaviuX
@@ -15,7 +15,7 @@ The first run installs the Python packages and downloads the speech models (abou
 
 ## Voice
 
-Say "Octaviux" and he answers "Yes, my master". Commands also work without his name.
+Say "Octavius" or "Octaviux" and he answers "Yes, my master". Commands also work without his name.
 
 | To | Say |
 |---|---|
@@ -34,7 +34,7 @@ Say "Octaviux" and he answers "Yes, my master". Commands also work without his n
 
 A clear match runs at once. A close call shows up to three choices: say the number, or raise that many fingers and tap your thumb. Ordinary talk is ignored. Closing a window, locking, logging out, restarting and shutting down wait for "yes".
 
-## Hand
+## One hand
 
 | Fingers | Motion | What happens |
 |---|---|---|
@@ -47,6 +47,18 @@ A clear match runs at once. A close call shows up to three choices: say the numb
 | 3 | tap thumb to fingers | middle click |
 | open hand | push or pull | zoom |
 | open hand or fist | anything else | rest, nothing happens |
+
+## Two hands
+
+The first hand you raise keeps the cursor. The second one helps.
+
+| Second hand | Adds to a click or drag | Stroke left / right | Stroke up / down |
+|---|---|---|---|
+| 1 finger | Ctrl | previous / next tab | volume up / down |
+| 2 fingers | Shift | back / forward | copy / paste |
+| 3 fingers | Super | window to left / right half | window fills screen / back |
+
+Tap the thumb of the second hand to click where the first one points. Show two fingers on both hands and pull apart to zoom.
 
 Every setting is in `config.toml` with a comment. `INTERACTIONS.md` lists 316 things people do with a mouse and what covers each.
 

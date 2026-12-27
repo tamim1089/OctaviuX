@@ -13,7 +13,7 @@
 </header>
 
 <section class="one">
-<p><b><i>Abstract</i>: OctaviuX opens apps, clicks, scrolls and types when you speak or move your hand in front of the webcam. Use your voice, your hand, or both together. Everything runs on the laptop: no sound or picture is saved or sent anywhere.</b></p>
+<p><b><i>Abstract</i>: OctaviuX opens apps, clicks, scrolls and types when you speak or move your hands in front of the webcam. Use your voice, one hand, two hands, or all of them together. Everything runs on the laptop: no sound or picture is saved or sent anywhere.</b></p>
 </section>
 
 <section>
@@ -32,12 +32,12 @@
 <section>
 <h2>II. Voice</h2>
 <h3>A. Talking to him</h3>
-<p>Say a command from Table II. His name is optional. Say &ldquo;Octaviux&rdquo; alone and he answers &ldquo;Yes, my master&rdquo;, then listens closely for 8 seconds. After a command he answers with a line such as &ldquo;As you wish, my emperor.&rdquo; To keep him quiet, set <kbd>replies = false</kbd> in <kbd>config.toml</kbd>.</p>
+<p>Say a command from Table II. His name is optional. Say &ldquo;Octavius&rdquo; or &ldquo;Octaviux&rdquo; alone and he answers &ldquo;Yes, my master&rdquo;, then listens closely for 8 seconds. After a command he answers with a line such as &ldquo;As you wish, my emperor.&rdquo; To keep him quiet, set <kbd>replies = false</kbd> in <kbd>config.toml</kbd>.</p>
 <h3>B. How he decides</h3>
-<p><i>Clear:</i> he does it at once. <i>Close between two commands:</i> he shows up to three choices for 8 seconds, and longer if you start to speak. Answer &ldquo;one&rdquo;, &ldquo;two&rdquo; or &ldquo;three&rdquo;, or raise that many fingers and tap your thumb. He remembers your answer for next time. <i>Ordinary talk:</i> he ignores it.</p>
+<p><i>Clear:</i> he does it at once. <i>Close between two commands:</i> he shows up to three choices for 8 seconds, and longer if you start to speak. Answer &ldquo;one&rdquo;, &ldquo;two&rdquo; or &ldquo;three&rdquo;, or raise that many fingers and tap your thumb. He remembers your answer for next time. <i>Ordinary talk:</i> he ignores it, unless his name is in the sentence. Then he acts, asks, or says he did not understand.</p>
 <p>Closing a window, locking, logging out, restarting and shutting down always wait for your &ldquo;yes&rdquo;.</p>
 <h3>C. Fixing a mistake</h3>
-<p>Say &ldquo;wrong&rdquo; within 6 seconds. He takes the action back when it can be reversed and offers the next best guesses. &ldquo;Stop&rdquo; clears everything that is waiting.</p>
+<p>If he understands only part of a sentence, he runs none of it. When he gets one wrong, say &ldquo;wrong&rdquo; within 6 seconds. He takes the action back when it can be reversed and offers the next best guesses. &ldquo;Stop&rdquo; clears everything that is waiting.</p>
 <table>
 <caption>TABLE II<br>Things to say</caption>
 <tr><th>To</th><th>Say</th></tr>
@@ -58,7 +58,7 @@
 </section>
 
 <section>
-<h2>III. Hand</h2>
+<h2>III. One Hand</h2>
 <p class="one">The number of raised fingers picks the action and the motion of your hand does it. Sit 40 to 80 cm from the camera with the palm facing it. Nothing asks you to hold still. In Figs. 1 to 12 a drawn hand drives the real program on a real GNOME desktop.</p>
 <div class="figs">
 <figure id="fig1"><picture>
@@ -137,46 +137,95 @@
 </section>
 
 <section>
-<h2>IV. Both Together</h2>
-<p>Point with one finger and speak. The hand says where, the voice says what.</p>
+<h2>IV. Two Hands</h2>
+<p class="one">The first hand you raise keeps the cursor. The second one helps it. If the first leaves, the second takes over.</p>
 <table>
-<caption>TABLE III<br>Pointing and speaking</caption>
+<caption>TABLE III<br>Second hand, while the first one points</caption>
+<tr><th>Fingers</th><th>With a click or drag of the first hand</th></tr>
+<tr><td>1</td><td>Ctrl: select several files, copy while dragging</td></tr>
+<tr><td>2</td><td>Shift: select a range</td></tr>
+<tr><td>3</td><td>Super: drag a window from anywhere</td></tr>
+<tr><td>1, 2 or 3, thumb tap</td><td>Click, right click or middle click where the first hand points, without shaking it</td></tr>
+</table>
+<table>
+<caption>TABLE IV<br>Second hand, quick strokes</caption>
+<tr><th>Fingers</th><th>Left / right</th><th>Up / down</th></tr>
+<tr><td>1</td><td>Previous / next tab</td><td>Volume up / down</td></tr>
+<tr><td>2</td><td>Back / forward</td><td>Copy / paste</td></tr>
+<tr><td>3</td><td>Window to left / right half</td><td>Window fills screen / back</td></tr>
+</table>
+<div class="figs">
+<figure id="fig13"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/two-click-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/two-click.png">
+<source media="(max-width: 520px)" srcset="gif/two-click-phone.gif" width="480" height="462">
+<img src="gif/two-click.gif" width="960" height="393" alt="Steady click. The first hand points, the second one taps. Two taps open the folder." loading="lazy"></picture>
+<figcaption>Fig. 13. Steady click. The first hand points, the second one taps. Two taps open the folder.</figcaption></figure>
+<figure id="fig14"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/two-ctrl-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/two-ctrl.png">
+<source media="(max-width: 520px)" srcset="gif/two-ctrl-phone.gif" width="480" height="462">
+<img src="gif/two-ctrl.gif" width="960" height="393" alt="Select several. The second hand shows one finger, which adds Ctrl to each click." loading="lazy"></picture>
+<figcaption>Fig. 14. Select several. The second hand shows one finger, which adds Ctrl to each click.</figcaption></figure>
+<figure id="fig15"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/two-zoom-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/two-zoom.png">
+<source media="(max-width: 520px)" srcset="gif/two-zoom-phone.gif" width="480" height="462">
+<img src="gif/two-zoom.gif" width="960" height="393" alt="Zoom. Two fingers on both hands, pull apart to zoom in, bring together to zoom out." loading="lazy"></picture>
+<figcaption>Fig. 15. Zoom. Two fingers on both hands, pull apart to zoom in, bring together to zoom out.</figcaption></figure>
+<figure id="fig16"><picture>
+<source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="gif/two-window-phone.png">
+<source media="(prefers-reduced-motion: reduce)" srcset="gif/two-window.png">
+<source media="(max-width: 520px)" srcset="gif/two-window-phone.gif" width="480" height="462">
+<img src="gif/two-window.gif" width="960" height="393" alt="Place a window. Second hand, three fingers: stroke right for half the screen, up for all of it." loading="lazy"></picture>
+<figcaption>Fig. 16. Place a window. Second hand, three fingers: stroke right for half the screen, up for all of it.</figcaption></figure>
+</div>
+</section>
+
+<section>
+<h2>V. Hand and Voice</h2>
+<p>Point with one finger and speak. The hand says where, the voice says what. A click lands where you pointed when you said it, even if your hand has moved on since, and it waits for a drag to finish.</p>
+<table>
+<caption>TABLE V<br>Pointing and speaking</caption>
 <tr><th>Point at</th><th>Say</th></tr>
-<tr><td>A link or button</td><td>click</td></tr>
+<tr><td>A link or button</td><td>click this</td></tr>
+<tr><td>A folder</td><td>open this</td></tr>
 <tr><td>A file</td><td>right click</td></tr>
-<tr><td>A file, then a folder</td><td>hold, then drop</td></tr>
+<tr><td>A file, then a folder</td><td>take this, then drop it here</td></tr>
 <tr><td>A text box</td><td>click, then type and your words</td></tr>
 <tr><td>A long page</td><td>keep scrolling, then stop</td></tr>
 </table>
 </section>
 
 <section>
-<h2>V. How It Works</h2>
+<h2>VI. How It Works</h2>
 <p><i>Microphone.</i> The laptop&rsquo;s own sound is subtracted, rumble below 80 Hz is removed, dead microphones are left out and the live ones are averaged. Noise removal is left out on purpose: a 2025 study found it made recognition worse in all 40 setups tested [1].</p>
 <p><i>Recognition.</i> A 110-million-parameter speech model scores the sound directly against about 1,600 known phrases, similar to word spotting in [2]. A larger model writes free text and settles unclear cases. The act, ask or ignore rule follows Horvitz [3].</p>
-<p><i>Hand.</i> MediaPipe finds 21 points on the hand [4]. A One Euro filter steadies the cursor [5], which moves 125 times a second.</p>
+<p><i>Hand.</i> MediaPipe finds 21 points on the hand [4]. A One Euro filter steadies the cursor [5], which moves 125 times a second. The two hands share the work as people do with paper and pen: one holds the context, the other does the precise part [6].</p>
 </section>
 
 <section>
-<h2>VI. Results</h2>
+<h2>VII. Results</h2>
 <table>
-<caption>TABLE IV<br>Tests on an Intel i5-1135G7 laptop, 27 December 2026</caption>
+<caption>TABLE VI<br>Tests on an Intel i5-1135G7 laptop, 27 December 2026</caption>
 <tr><th>Test</th><th>Result</th></tr>
 <tr><td>Spoken commands</td><td>28 of 32 done at once, 4 asked first, 0 wrong</td></tr>
 <tr><td>Last word to action</td><td>60 ms (median)</td></tr>
-<tr><td>Ordinary sentences ignored</td><td>20 of 20</td></tr>
+<tr><td>Sentences with his name</td><td>29 of 30 done, 1 asked</td></tr>
+<tr><td>Ordinary sentences ignored</td><td>40 of 40</td></tr>
 <tr><td>&ldquo;Octaviux&rdquo; heard</td><td>30 of 30 voices</td></tr>
-<tr><td>Hand tracking, one picture</td><td>4.4 ms</td></tr>
+<tr><td>Hand tracking, one picture</td><td>4.4 ms for one hand, 8.9 ms for two</td></tr>
 <tr><td>Processor use with a hand in view</td><td>32 to 48% of one core</td></tr>
 </table>
 <p>The voice tests used computer-made voices with noise 20 dB below the speech, played through the full program in real time. The hand tests used a scripted hand. No test with a range of real people has been done yet.</p>
 </section>
 
 <section>
-<h2>VII. Limits</h2>
+<h2>VIII. Limits</h2>
 <ul>
 <li>English only, on a US keyboard layout.</li>
-<li>One hand at a time. Very fast swings blur and are missed until the hand slows.</li>
+<li>Very fast swings blur and are missed until the hand slows. Crossing your hands can swap them.</li>
+<li>In a terminal, the copy stroke sends Ctrl+C, which stops a running program.</li>
 <li>In a loud room, move closer. With noise as loud as your voice, fewer than half the commands were understood in simulation.</li>
 <li>&ldquo;Yes&rdquo; does not count while he is still speaking, so he cannot answer himself.</li>
 <li>Built for one screen.</li>
@@ -191,6 +240,7 @@
 <li>E. Horvitz, <a href="https://www.erichorvitz.com/chi99horvitz.pdf">&ldquo;Principles of mixed-initiative user interfaces,&rdquo;</a> CHI, 1999.</li>
 <li>F. Zhang et al., <a href="https://arxiv.org/abs/2006.10214">&ldquo;MediaPipe Hands: On-device real-time hand tracking,&rdquo;</a> 2020.</li>
 <li>G. Casiez, N. Roussel and D. Vogel, <a href="https://doi.org/10.1145/2207676.2208639">&ldquo;1 &euro; filter: A simple speed-based low-pass filter for noisy input in interactive systems,&rdquo;</a> CHI, 2012.</li>
+<li>Y. Guiard, <a href="https://doi.org/10.1080/00222895.1987.10735426">&ldquo;Asymmetric division of labor in human skilled bimanual action,&rdquo;</a> Journal of Motor Behavior, 1987.</li>
 </ol>
 </section>
 </body>

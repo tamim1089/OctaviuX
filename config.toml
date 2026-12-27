@@ -14,6 +14,7 @@ lead_speed = 300     # screen px/s: below this the prediction fades out
 glide = 0.004        # s, smoothing between camera frames
 
 [gesture]
+second_hand = true   # the other hand clicks, adds Ctrl or Shift, and makes shortcuts
 lost_s = 0.30        # hand gone this long = let go of everything
 min_palm = 0.05      # ignore hands smaller than this share of the picture width
 switch_s = 0.08      # pause after the finger count changes, so changing fingers moves nothing

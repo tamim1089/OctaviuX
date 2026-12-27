@@ -91,13 +91,13 @@ class Overlay:
         self._put(self.win, im)
         self.d.flush()
 
-    def draw(self, img, scale, hand, label, busy):
+    def draw(self, img, scale, hands, label, busy):
         """img: BGR camera picture. scale: full-size pixels per img pixel."""
         small = cv2.flip(cv2.resize(img, (self.W, self.H), interpolation=cv2.INTER_AREA), 1)
         m = max(small[::4, ::4].mean(), 2) / 255
         g = min(4.0, max(1.0, np.log(m) / np.log(0.43)))
         small = cv2.LUT(small, (255 * (np.arange(256) / 255) ** (1 / g)).astype(np.uint8))
-        if hand is not None:
+        for hand in hands:
             k = self.W / (img.shape[1] * scale)
             p = hand.pts * k
             p[:, 0] = self.W - p[:, 0]

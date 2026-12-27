@@ -87,6 +87,39 @@ class Rig:
     def moved(self, a): return float(np.hypot(*np.subtract(self.dev.pos, a)))
 
 
+class Two(Rig):
+    """The first hand on one side and a second one on the other."""
+    def both(self, a, b, seconds, to=None, to2=None, pinch=False, pinch2=False):
+        n = max(1, round(seconds / FRAME))
+        s1, s2 = self.at.copy(), getattr(self, "at2", np.array([1000.0, 360.0]))
+        for i in range(n):
+            u = (i + 1) / n
+            u = 10 * u**3 - 15 * u**4 + 6 * u**5
+            self.at = s1 + (np.array(to or s1, float) - s1) * u
+            self.at2 = s2 + (np.array(to2 or s2, float) - s2) * u
+            self.closed = min(1.0, self.closed + 0.34) if pinch else max(0.0, self.closed - 0.34)
+            self.closed2 = min(1.0, getattr(self, "closed2", 0) + 0.34) if pinch2 else max(0.0, getattr(self, "closed2", 0) - 0.34)
+            h1, h2 = self.hand(a, self.at, self.closed), self.hand(b, self.at2, self.closed2)
+            self.g.second(h2, (1280, 720), self.t, self.t + 0.04)
+            self.g.frame(h1, (1280, 720), self.t, self.t + 0.04)
+            self.tick()
+        return self
+
+    def hand(self, fingers, at, closed):
+        w, p = (v.copy() for v in S[fingers])
+        if closed and 0 < fingers < 4:
+            for t in (8, 12, 16)[:fingers]:
+                w[t] += closed * 0.95 * (w[4] - w[t])
+                p[t] += closed * 0.95 * (p[4] - p[t])
+        w += self.rng.normal(0, self.noise * np.linalg.norm(w[0] - w[9]), w.shape)
+        return Hand(p * PALM + at + self.rng.normal(0, self.noise * PALM, p.shape), w, 1.0, True, None)
+
+    def keys(self): return [x[1:] for x in self.dev.log if x[0] == "combo"]
+
+
+def two(b=0, **k): return Two(**k).both(1, b, 0.4)
+
+
 def start(**k): return Rig(**k).show(1, 0.3)
 
 # --- everyday use
@@ -242,6 +275,82 @@ def test_near_and_far_hands_feel_the_same():
         r = Rig(); r.size = size; r.show(1, 0.3); a = r.dev.pos
         r.show(1, 0.4, to=(640 - 0.6 * size, 360)).show(1, 0.2); d.append(r.moved(a))
     assert max(d) / min(d) < 1.15, d
+
+# --- the second hand
+
+def test_second_hand_clicks_where_the_first_points():
+    for n, b in ((1, D.LEFT), (2, D.RIGHT), (3, D.MIDDLE)):
+        r = two(n)
+        at = r.dev.pos
+        r.both(1, n, 0.2, pinch2=True).both(1, n, 0.3)
+        assert r.clicks(b) == 1 and not r.dev.down, (n, r.dev.log)
+        assert r.moved(at) < 12, r.moved(at)
+
+
+def test_second_hand_drags_while_the_first_moves():
+    r = two(1)
+    r.both(1, 1, 0.2, pinch2=True)
+    assert D.LEFT in r.dev.down
+    at = r.dev.pos
+    r.both(1, 1, 0.6, to=[500, 360], pinch2=True)
+    assert D.LEFT in r.dev.down and r.moved(at) > 200
+    r.both(1, 1, 0.3)
+    assert not r.dev.down
+
+
+def test_second_hand_adds_ctrl_shift_super():
+    for n, k in ((1, e.KEY_LEFTCTRL), (2, e.KEY_LEFTSHIFT), (3, e.KEY_LEFTMETA)):
+        r = two(n)
+        r.both(1, n, 0.2, pinch=True).both(1, n, 0.3)
+        want = [("key", k, True), (D.LEFT, True), (D.LEFT, False), ("key", k, False)]
+        assert r.dev.log == want, (n, r.dev.log)
+
+
+def test_second_hand_strokes():
+    for n, to, k in ((1, [860, 360], (e.KEY_LEFTCTRL, e.KEY_PAGEUP)), (1, [1140, 360], (e.KEY_LEFTCTRL, e.KEY_PAGEDOWN)),
+                     (2, [1000, 220], (e.KEY_LEFTCTRL, e.KEY_C)), (2, [1000, 500], (e.KEY_LEFTCTRL, e.KEY_V)),
+                     (1, [1000, 220], (e.KEY_VOLUMEUP,)), (3, [1000, 220], (e.KEY_LEFTMETA, e.KEY_UP))):
+        r = two(n)
+        r.both(1, n, 0.15, to2=to).both(1, n, 0.2).both(1, n, 0.3, to2=[1000, 360]).both(1, n, 0.3)
+        # The picture is mirrored: a smaller x in the picture is your right.
+        if to[1] == 360:
+            k = (e.KEY_LEFTCTRL, e.KEY_PAGEDOWN) if to[0] < 1000 else (e.KEY_LEFTCTRL, e.KEY_PAGEUP)
+        assert r.keys() == [k], (n, to, r.dev.log)
+
+
+def test_two_fingers_on_both_hands_zoom():
+    r = Two().both(2, 2, 0.4)
+    r.both(2, 2, 0.8, to=[420, 360], to2=[1180, 360])
+    grown = r.dev.wheel_y
+    assert grown >= 240 and ("key", e.KEY_LEFTCTRL, True) in r.dev.log, (grown, r.dev.log)
+    r.both(2, 2, 0.8, to=[640, 360], to2=[960, 360]).both(4, 4, 0.3)
+    assert r.dev.wheel_y < grown - 200 and r.dev.log[-1] == ("key", e.KEY_LEFTCTRL, False), r.dev.log
+
+
+def test_a_minute_of_talking_with_both_hands_does_nothing():
+    r = Two(noise=0.012).both(4, 4, 0.4)
+    for i in range(60):
+        r.both(4, 4 if i % 3 else 0, 1.0, to=list(r.rng.uniform([200, 200], [600, 500])), to2=list(r.rng.uniform([750, 200], [1100, 500])))
+    assert not r.dev.log and not r.dev.wheel_y, r.dev.log[:6]
+
+
+def test_voice_click_lands_where_the_hand_pointed_when_it_was_said():
+    r = start()
+    said, at = r.t, r.dev.pos                               # "click" is spoken here
+    r.show(1, 0.5, to=[500, 300])                           # and the hand has moved on when it is understood
+    assert r.moved(at) > 100
+    assert np.hypot(*np.subtract(r.out.where(said + 0.03), at)) < 15
+
+
+def test_second_hand_leaving_lets_go():
+    r = two(1)
+    r.both(1, 1, 0.2, pinch2=True)
+    for _ in range(20):
+        r.g.second(None, (1280, 720), r.t, r.t + 0.04)
+        r.g.frame(r.hand(1, r.at, 0), (1280, 720), r.t, r.t + 0.04)
+        r.tick()
+    assert not r.dev.down
+
 
 
 if __name__ == "__main__":

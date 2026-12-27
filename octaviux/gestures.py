@@ -41,12 +41,100 @@ class Shape:
         self.anchor = ((kx + p[8][0]) / 2, (ky + p[8][1]) / 2)
 
 
+def stroke(h, pos, palm, now):
+    """One quick stroke of hand h: "left", "right", "up", "down" or None. palm: its length in units of pos."""
+    c = h.cfg
+    if now < h.quiet or h.cand is not None:
+        h.origin = None
+        return None
+    if h.origin is None or h.speed < c["flick_speed"]:
+        h.origin = pos                 # slow drift is not a flick, so the start follows the hand
+        return None
+    dx, dy = pos[0] - h.origin[0], pos[1] - h.origin[1]
+    big, small = max(abs(dx), abs(dy)), min(abs(dx), abs(dy))
+    if big < c["flick"] * palm or big < 1.5 * small:
+        return None
+    h.origin, h.quiet = None, now + c["flick_rest"]               # the way back must not fire
+    return ("left" if dx < 0 else "right") if abs(dx) > abs(dy) else ("up" if dy < 0 else "down")
+
+
+_e = D.e
+# What the second hand adds to a click or drag of the first, by finger count.
+WITH = {1: (_e.KEY_LEFTCTRL, "Ctrl"), 2: (_e.KEY_LEFTSHIFT, "Shift"), 3: (_e.KEY_LEFTMETA, "Super")}
+# What a stroke of the second hand does.
+STROKES = {
+    (1, "left"): ("Previous tab", _e.KEY_LEFTCTRL, _e.KEY_PAGEUP), (1, "right"): ("Next tab", _e.KEY_LEFTCTRL, _e.KEY_PAGEDOWN),
+    (1, "up"): ("Volume up", _e.KEY_VOLUMEUP), (1, "down"): ("Volume down", _e.KEY_VOLUMEDOWN),
+    (2, "left"): ("Back", _e.KEY_LEFTALT, _e.KEY_LEFT), (2, "right"): ("Forward", _e.KEY_LEFTALT, _e.KEY_RIGHT),
+    (2, "up"): ("Copy", _e.KEY_LEFTCTRL, _e.KEY_C), (2, "down"): ("Paste", _e.KEY_LEFTCTRL, _e.KEY_V),
+    (3, "left"): ("Window to the left half", _e.KEY_LEFTMETA, _e.KEY_LEFT),
+    (3, "right"): ("Window to the right half", _e.KEY_LEFTMETA, _e.KEY_RIGHT),
+    (3, "up"): ("Window fills the screen", _e.KEY_LEFTMETA, _e.KEY_UP),
+    (3, "down"): ("Window back to its size", _e.KEY_LEFTMETA, _e.KEY_DOWN)}
+
+
+class Second:
+    """The second hand. It sets the context while the first one points (Guiard 1987, asymmetric division
+    of labor): its thumb clicks where the first hand points, its fingers add a key, its strokes are shortcuts."""
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.clear()
+
+    def clear(self):
+        self.count, self.cand, self.cand_n = 0, None, 0
+        self.palm = self.pos = self.origin = None
+        self.speed, self.vel, self.last_t = 0.0, (0.0, 0.0), 0.0
+        self.quiet, self.seen = 0.0, None
+        self.closed, self.ready, self.pinch_n = False, True, 0
+
+    def frame(self, hand, size, t, now):
+        """Returns the stroke it just made, or None."""
+        c, s = self.cfg, Shape(hand)
+        (w, h), (kx, ky) = size, s.knuckles
+        if s.palm < c["min_palm"] * w or not (0 <= kx < w and 0 <= ky < h):
+            return None
+        self.palm = s.palm if self.palm is None else self.palm + 0.15 * (s.palm - self.palm)
+        pos, dt = (w - kx, ky), t - self.last_t
+        if self.pos is not None and 0 < dt < 0.3:
+            self.vel = tuple(v + 0.6 * ((b - a) / dt - v) for v, a, b in zip(self.vel, self.pos, pos))
+        else:
+            self.vel = (0.0, 0.0)
+        self.pos, self.last_t, self.seen = pos, t, now
+        self.speed = math.hypot(*self.vel) / self.palm
+
+        gap = min(s.pinch[:min(self.count, 2)]) if self.count in BUTTON else 9.0
+        if self.closed:
+            if gap > c["open"]:
+                self.closed, self.quiet = False, now + c["switch_s"]
+            return None
+        if gap > c["open"]:
+            self.ready = True
+        touching = gap < c["close"] and max(s.reach[:min(self.count, 2)]) > c["pinch_reach"] and not s.fist
+        self.pinch_n = self.pinch_n + 1 if touching and self.ready and self.speed < c["max_click_speed"] else 0
+        if self.pinch_n >= 2:
+            self.closed, self.ready, self.pinch_n = True, False, 0
+            return None
+        if s.count == self.count:
+            self.cand, self.cand_n = None, 0
+        elif not (self.count in BUTTON and gap < c["near"] and not s.fist):     # not just bending for a tap
+            self.cand_n = self.cand_n + 1 if s.count == self.cand else 1
+            self.cand = s.count
+            if self.cand_n >= (2 if s.sure else 4):
+                self.count, self.cand, self.cand_n = s.count, None, 0
+                self.quiet, self.origin = now + c["switch_s"], None
+        return stroke(self, pos, self.palm, now) if self.count in WITH and gap > c["near"] else None
+
+
 class Gestures:
     def __init__(self, cfg, pointer, out, dev, screen):
         self.cfg, self.p, self.out, self.dev, self.screen = cfg, pointer, out, dev, screen
         self.label, self.events = IDLE, []
         self.choose = None             # set by the voice side: takes a finger count while a question is open
         self.seen = None
+        self.two = Second(cfg)
+        self.pair = False              # both hands show two fingers: zoom
+        self.by_two = False            # the second hand is holding the button
+        self.mod = None                # key held for the current click
         self.tap_t, self.tap_at = -9.0, (0.0, 0.0)     # the last click, for double clicks
         self._clear()
 
@@ -88,7 +176,9 @@ class Gestures:
         if self.button is not None:
             with self.out.lock:
                 self.dev.button(self.button, False)
-            self.button = None
+                if self.mod:
+                    self.dev.key(self.mod, False)
+            self.button, self.mod, self.by_two = None, None, False
 
     def _stop_motion(self):
         """Leave the current action cleanly."""
@@ -146,12 +236,15 @@ class Gestures:
         self._settle(s, now)
         if self.count == 1:
             self._move(s, x, y, t, now)
+        elif self.pair:
+            apart = math.hypot(self.pos[0] / k - self.two.pos[0], self.pos[1] / k - self.two.pos[1]) / self.palm
+            self._zoom(max(apart, 0.3), now, 9.0)
         elif self.count == 2:
             self._scroll(step, now)
         elif self.count == 3:
             self._flick(pos, t, now)
         elif self.count == 4:
-            self._zoom(s, now)
+            self._zoom(self.palm, now, c["zoom_still"])
 
     # ---- finger count ----------------------------------------------
     def _settle(self, s, now):
@@ -193,7 +286,7 @@ class Gestures:
         c = self.cfg
         if self.button is not None:
             r = s.pinch[0] if self.button == D.LEFT else min(s.pinch[:2])
-            if r > c["open"]:
+            if r > c["open"] and not self.by_two:
                 self._release()
                 with self.out.lock:
                     self.out.active = self.count == 1
@@ -228,11 +321,18 @@ class Gestures:
             self.quiet = now + c["switch_s"]
             self._event("Chosen")
             return False
+        self._press(BUTTON[self.count], now)
+        return True
+
+    def _press(self, button, now, by_two=False):
+        """Button down where the cursor is, with the key the second hand asks for."""
+        c = self.cfg
         self._stop_motion()
-        self.button, self.free, self.down_at = BUTTON[self.count], False, self.pos
+        self.button, self.free, self.down_at = button, False, self.pos
+        self.mod, extra = WITH.get(0 if by_two else self.two.count, (None, ""))
         with self.out.lock:
             self.out.scroll_v = [0.0, 0.0]
-            before = next((q for braking, q in reversed(self.aim) if not braking), None)
+            before = None if by_two else next((q for braking, q in reversed(self.aim) if not braking), None)
             if before and _d(before, self.p.c) < c["undo_px"]:
                 self.p.c = list(before)
                 self.p.v = (0.0, 0.0)
@@ -244,9 +344,42 @@ class Gestures:
                 self.out.pos = self.tap_at
             self.tap_t, self.tap_at = now, tuple(self.p.c)
             self.out.snap()
+            if self.mod:
+                self.dev.key(self.mod, True)
             self.dev.button(self.button, True)
-        self._event(NAMES[self.button])
-        return True
+        self.by_two = by_two
+        self._event((extra + " + " if extra else "") + NAMES[button])
+
+    # ---- the second hand -------------------------------------------
+    def second(self, hand, size, t, now):
+        """Call before frame(), with None when there is only one hand."""
+        two, out, was = self.two, self.out, self.two.closed
+        if hand is None:
+            if two.seen is not None and now - two.seen > self.cfg["lost_s"]:
+                two.clear()
+        elif self.seen is not None:
+            way = two.frame(hand, size, t, now)
+            if way and not self.pair and self.button is None:
+                name, *keys = STROKES[two.count, way]
+                with out.lock:
+                    self.dev.combo(*keys)
+                self._event(name)
+        if two.closed and not was and self.button is None and not self.pair and self.pos is not None:
+            if self.choose and self.choose(two.count):
+                self._event("Chosen")
+            else:
+                self._press(BUTTON[two.count], now, by_two=True)
+        elif self.by_two and not two.closed:
+            self._release()
+            with out.lock:
+                out.active = self.count == 1
+            self.label = LABEL[self.count]
+        pair = two.count == 2 and self.count == 2 and self.button is None and not two.closed
+        if pair != self.pair:
+            self._stop_motion()
+            self.pair = pair
+            if pair:
+                self.label = "Pull apart to zoom"
 
     # ---- 2 fingers -------------------------------------------------
     def _scroll(self, step, now):
@@ -270,39 +403,31 @@ class Gestures:
 
     # ---- 3 fingers -------------------------------------------------
     def _flick(self, pos, t, now):
-        c = self.cfg
-        if now < self.quiet or self.cand is not None:
-            self.origin = None
-            return
-        if self.origin is None or self.speed < c["flick_speed"]:
-            self.origin = pos          # slow drift is not a flick, so the start follows the hand
-            return
-        dx, dy = pos[0] - self.origin[0], pos[1] - self.origin[1]
-        big, small = max(abs(dx), abs(dy)), min(abs(dx), abs(dy))
-        if big < c["flick"] * self.palm * self.scale or big < 1.5 * small:
+        way = stroke(self, pos, self.palm * self.scale, now)
+        if not way:
             return
         e, m = D.e, D.e.KEY_LEFTMETA
-        keys, name = (((m, e.KEY_PAGEDOWN), "Next workspace") if dx < 0 else ((m, e.KEY_PAGEUP), "Previous workspace")
-                      ) if abs(dx) > abs(dy) else (((m,), "Overview") if dy < 0 else ((m, e.KEY_D), "Show desktop"))
+        keys, name = {"left": ((m, e.KEY_PAGEDOWN), "Next workspace"), "right": ((m, e.KEY_PAGEUP), "Previous workspace"),
+                      "up": ((m,), "Overview"), "down": ((m, e.KEY_D), "Show desktop")}[way]
         with self.out.lock:
             self.dev.combo(*keys)
         self._event(name)
-        self.origin, self.quiet = None, now + c["flick_rest"]     # the way back must not fire
 
     # ---- open hand -------------------------------------------------
-    def _zoom(self, s, now):
+    def _zoom(self, size, now, still):
+        """size: of the hand, or the distance between two hands. Growing zooms in."""
         c = self.cfg
-        if now < self.quiet or self.zoom_ref is None or self.speed > c["zoom_still"]:
+        if now < self.quiet or self.zoom_ref is None or self.speed > still:
             if not self.ctrl:
-                self.zoom_ref, self.zoom_sent = self.palm, 0
+                self.zoom_ref, self.zoom_sent = size, 0
                 return
-        grow = math.log(self.palm / self.zoom_ref)
+        grow = math.log(size / self.zoom_ref)
         if not self.ctrl:
             if abs(grow) < c["zoom_start"]:
                 self.zoom_ref *= math.exp(0.03 * grow)            # forget slow drift
                 return
             self.zoom_ref *= math.exp(math.copysign(c["zoom_start"], grow))
-            grow = math.log(self.palm / self.zoom_ref)
+            grow = math.log(size / self.zoom_ref)
             self.ctrl = True
             with self.out.lock:
                 self.dev.key(D.e.KEY_LEFTCTRL, True)

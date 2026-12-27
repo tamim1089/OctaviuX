@@ -25,6 +25,11 @@ def _anchors():
     return np.concatenate(out).astype(np.float32)
 
 
+def same(a, b, near):
+    """True when two boxes sit on the same hand."""
+    return np.hypot(a[0] - b[0], a[1] - b[1]) < near * max(a[2], b[2])
+
+
 class Hand:
     __slots__ = ("pts", "world", "score", "right", "roi")
 
@@ -33,7 +38,8 @@ class Hand:
 
 
 class Tracker:
-    def __init__(self, threads=1, min_presence=0.5, min_palm=0.5):
+    def __init__(self, threads=1, min_presence=0.5, min_palm=0.5, two=True):
+        self.two = two
         core = ov.Core()
         cfg = {"PERFORMANCE_HINT": "LATENCY", "INFERENCE_NUM_THREADS": threads, "NUM_STREAMS": 1}
         self.palm = core.compile_model(str(MODELS / "hand_detector.tflite"), "CPU", cfg).create_infer_request()
@@ -44,7 +50,8 @@ class Tracker:
         self.reset()
 
     def reset(self):
-        self.roi = None          # (cx, cy, size, angle) in full-image pixels
+        self.roi = self.roi2 = None          # (cx, cy, size, angle) in full-image pixels
+        self.other, self.n, self.gone = None, 0, 0
         self.crop = None
 
     # ---- image quality -------------------------------------------------
@@ -60,8 +67,9 @@ class Tracker:
         return cv2.LUT(cv2.GaussianBlur(crop, (0, 0), 1.0), self.luts[g])
 
     # ---- palm detector -------------------------------------------------
-    def find_palm(self, img, scale):
-        """img is BGR, scale converts img pixels to full-frame pixels."""
+    def find_palms(self, img, scale, taken=(), most=2):
+        """Boxes of up to `most` hands that are not in `taken` yet, best first.
+        img is BGR, scale converts img pixels to full-frame pixels."""
         h, w = img.shape[:2]
         s = PALM / max(h, w)
         nh, nw = round(h * s), round(w * s)
@@ -73,23 +81,26 @@ class Tracker:
         self.palm.infer({0: x}, share_inputs=True)
         raw = self.palm.get_output_tensor(0).data[0]
         score = self.palm.get_output_tensor(1).data[0, :, 0]
-        i = int(score.argmax())
-        p = 1 / (1 + np.exp(-np.clip(score[i], -50, 50)))
-        if p < self.min_palm:
-            return None
-        box = raw[i] / PALM
-        a = self.anchors[i]
-        cx, cy = box[0] + a[0], box[1] + a[1]
-        size = max(box[2], box[3])
-        wrist = box[4:6] + a
-        mid = box[8:10] + a
-        ang = np.arctan2(mid[1] - wrist[1], mid[0] - wrist[0]) + np.pi / 2
-        # MediaPipe: move the box half a palm toward the fingers, grow it 2.6x.
-        cx += 0.5 * size * np.sin(ang)
-        cy -= 0.5 * size * np.cos(ang)
-        k = PALM / s * scale
-        ox, oy = left / PALM, top / PALM
-        return ((cx - ox) * k, (cy - oy) * k, size * 2.6 * k, float(ang))
+        found = []
+        for i in np.argsort(-score)[:60]:
+            if 1 / (1 + np.exp(-np.clip(score[i], -50, 50))) < self.min_palm or len(found) == most:
+                break
+            box = raw[i] / PALM
+            a = self.anchors[i]
+            cx, cy = box[0] + a[0], box[1] + a[1]
+            size = max(box[2], box[3])
+            wrist = box[4:6] + a
+            mid = box[8:10] + a
+            ang = np.arctan2(mid[1] - wrist[1], mid[0] - wrist[0]) + np.pi / 2
+            # MediaPipe: move the box half a palm toward the fingers, grow it 2.6x.
+            cx += 0.5 * size * np.sin(ang)
+            cy -= 0.5 * size * np.cos(ang)
+            k = PALM / s * scale
+            ox, oy = left / PALM, top / PALM
+            roi = ((cx - ox) * k, (cy - oy) * k, size * 2.6 * k, float(ang))
+            if not any(same(roi, r, 0.3) for r in [*taken, *found]):    # the detector reports each hand many times
+                found.append(roi)
+        return found
 
     # ---- landmark model ------------------------------------------------
     def _landmarks(self, img, scale, roi):
@@ -129,24 +140,37 @@ class Tracker:
         cy = s * mid[0] + c * mid[1]
         return cx, cy, size * 2.0, ang
 
-    def __call__(self, img, scale=1.0, detect=True):
-        """Return a Hand or None. img may be a reduced decode; scale maps it to full size."""
-        hand = None
-        if self.roi is not None:
-            hand = self._landmarks(img, scale, self.roi)
+    def _follow(self, img, scale, roi):
+        """(hand, box for the next picture), or (None, None) when the hand is not there."""
+        hand = self._landmarks(img, scale, roi) if roi else None
         if hand is None:
-            self.reset()
-            if not detect:
-                return None
-            roi = self.find_palm(img, scale)
-            if roi is None:
-                return None
-            hand = self._landmarks(img, scale, roi)
-            if hand is None:
-                return None
-        cx, cy, size, ang = self._roi_from(hand.pts)
-        if not 0.4 < size / hand.roi[2] < 2.5:      # a hand cannot change size this much in one frame
-            self.reset()
-            return None
-        self.roi = (cx, cy, size, ang)
+            return None, None
+        new = self._roi_from(hand.pts)
+        if not 0.4 < new[2] / roi[2] < 2.5:         # a hand cannot change size this much in one frame
+            return None, None
+        return hand, new
+
+    def __call__(self, img, scale=1.0, detect=True):
+        """Returns the first Hand or None, and leaves the second one in self.other.
+        img may be a reduced decode; scale maps it to full size."""
+        self.n += 1
+        hand, self.roi = self._follow(img, scale, self.roi)
+        self.other, self.roi2 = self._follow(img, scale, self.roi2)
+        if hand and self.other and same(self.roi, self.roi2, 0.15):     # both boxes slid onto one hand
+            self.other = self.roi2 = None
+        # Look for hands every frame while there is none, and 4 times a second for a second one.
+        if detect and (hand is None or self.two and self.other is None and self.n % 8 == 0):
+            for roi in self.find_palms(img, scale, [r for r in (self.roi, self.roi2) if r], 1 + (self.two and hand is None)):
+                if hand is None:
+                    hand, self.roi = self._follow(img, scale, roi)
+                elif self.other is None and self.two:
+                    self.other, self.roi2 = self._follow(img, scale, roi)
+        # The first hand left and stayed away for a third of a second: the second one takes over.
+        self.gone = 0 if hand else self.gone + 1
+        if self.gone > 10 and self.other:
+            hand, self.roi, self.other, self.roi2, self.gone = self.other, self.roi2, None, None, 0
         return hand
+
+    def smallest(self):
+        """Size of the smallest box being followed, or None. Small hands need the full picture."""
+        return min((r[2] for r in (self.roi, self.roi2) if r), default=None)

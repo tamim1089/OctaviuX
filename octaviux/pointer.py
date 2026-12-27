@@ -11,6 +11,7 @@ Four small steps, each from a published method:
 import math
 import threading
 import time
+from collections import deque
 
 
 class OneEuro:
@@ -126,6 +127,7 @@ class Output(threading.Thread):
         self.coast = False
         self.rem = [0.0, 0.0]
         self.pos = (pointer.c[0], pointer.c[1])
+        self.trail = deque(maxlen=250)     # the last 2 s of (time, position), for words spoken while pointing
 
     def run(self):
         period, prev = 1 / 125, time.monotonic()
@@ -150,6 +152,7 @@ class Output(threading.Thread):
                 a = 1 - math.exp(-dt / self.cfg["glide"])
                 self.pos = (self.pos[0] + a * (tx - self.pos[0]), self.pos[1] + a * (ty - self.pos[1]))
                 self.dev.move(*self.pos)
+                self.trail.append((now, self.pos))
             if self.scroll_v[0] or self.scroll_v[1]:
                 out = []
                 for i in (0, 1):
@@ -161,6 +164,10 @@ class Output(threading.Thread):
                 if self.coast:
                     k = math.exp(-dt / self.cfg["scroll_coast"])
                     self.scroll_v = [s * k if abs(s) > 40 else 0.0 for s in self.scroll_v]
+
+    def where(self, t):
+        """Where the cursor was at time t."""
+        return next((p for at, p in reversed(self.trail) if at <= t), self.trail[0][1] if self.trail else self.pos)
 
     def snap(self):
         """Send the exact current position, used right before a click."""

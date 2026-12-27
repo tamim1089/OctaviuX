@@ -35,12 +35,12 @@ class DryDevice:
         print("keys", c, flush=True)
 
 
-def start_voice(a, cfg, dev, lock):
+def start_voice(a, cfg, dev, lock, hand=None):
     """The voice side, or None with the reason printed: hands must keep working without it."""
     try:
         from .voice import Voice
         v = Voice(cfg["voice"], ROOT / "models/speech", dev, lock, None if a.no_window else Grid(),
-                  (lambda *m: print("  ", *m, flush=True)) if a.stats or a.dry_run else None)
+                  (lambda *m: print("  ", *m, flush=True)) if a.stats or a.dry_run else None, hand)
         if a.dry_run:
             v.perform = lambda act: None
         v.start()
@@ -99,15 +99,16 @@ def main():
     dev = DryDevice() if a.dry_run else Device(screen)
     if a.voice:
         return voice_only(a, cfg, dev, ov)
-    tracker = Tracker(cfg["camera"]["threads"])
+    tracker = Tracker(cfg["camera"]["threads"], two=cfg["gesture"]["second_hand"])
     cam = Camera(cfg["camera"])
     ptr = Pointer(cfg["pointer"], screen)
     out = Output(ptr, dev, {**cfg["pointer"], **cfg["gesture"]})
     g = Gestures(cfg["gesture"] | {"travel": cfg["pointer"]["travel"]}, ptr, out, dev, screen)
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     out.start()
-    voice = None if a.hands else start_voice(a, cfg, dev, out.lock)
+    voice = None if a.hands else start_voice(a, cfg, dev, out.lock, out)
     if voice:
+        voice.hand_busy = lambda: g.button is not None
         g.choose = voice.choose                # raised fingers and a thumb tap answer a question
     print("OctaviuX is on. Raise one finger to move the cursor" + (', or say "open files".' if voice else ".")
           + " Ctrl+C stops it.", flush=True)
@@ -152,17 +153,18 @@ def main():
             if asleep and (n % 3 or not (cam.moved() or n % 30 == 0)):
                 cam.light(cam.mean, t0)
                 if ov and n % 15 == 0 and cam.small is not None:
-                    ov.draw(cv2.cvtColor(cam.small, cv2.COLOR_GRAY2BGR), cam.w / cam.small.shape[1], None, voice.label if voice else g.label, False)
+                    ov.draw(cv2.cvtColor(cam.small, cv2.COLOR_GRAY2BGR), cam.w / cam.small.shape[1], [], voice.label if voice else g.label, False)
                 if ov and voice:
                     ov.card(voice.card)
                 report(t0)
                 continue
-            r = cam.picture(4 if tracker.roi is None else 2 if tracker.roi[2] > 440 else 1)
+            r = cam.picture(4 if tracker.roi is None else 2 if tracker.smallest() > 440 else 1)
             if r is None:
                 continue
             img, scale, t = r
             hand = tracker(img, scale)
             now = time.monotonic()
+            g.second(tracker.other if hand else None, (cam.w, cam.h), t, now)
             if hand is None:
                 g.lost(now)
             else:
@@ -185,7 +187,7 @@ def main():
             if ov and (done - drawn > 0.06 or g.events):
                 dark = hand is None and cam.dark and cam.mean < 45
                 talk = voice and said and (voice.options or done - said_t < 2.5)     # what voice did shows for a moment
-                ov.draw(img, scale, hand, said if talk else "Too dark to see you" if dark else g.label, g.button is not None)
+                ov.draw(img, scale, [h for h in (hand, tracker.other) if h], said if talk else "Too dark to see you" if dark else g.label, g.button is not None)
                 drawn = done
             g.events.clear()
             report(done)

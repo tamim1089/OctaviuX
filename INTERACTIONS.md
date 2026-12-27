@@ -1,6 +1,6 @@
 # What people do with a mouse or touchpad, and how OctaviuX does it
 
-316 interactions, sorted by the physical action behind them. 301 use an action OctaviuX has, and 15 are not covered yet.
+316 interactions, sorted by the physical action behind them. 312 are covered by one hand, two hands or voice, and 4 are not covered yet.
 
 The status is about the action itself. The individual apps have not each been tested.
 
@@ -18,7 +18,10 @@ The status is about the action itself. The individual apps have not each been te
 | Zoom | open hand, push it toward the screen or pull it back | tested with scripted hands, sends Ctrl + scroll | 11 |
 | Three-finger swipe | raise three fingers, flick your hand | tested with scripted hands and seen live | 6 |
 | Rest | open hand, fist, or lower your hand | tested with scripted hands and seen live | 5 |
-| Not covered yet | needs the keyboard, or a gesture we have not built | not built | 15 |
+| Ctrl, Shift or Super with a click or drag | second hand shows 1, 2 or 3 fingers | tested with scripted hands | 6 |
+| Back and forward | second hand, two fingers, stroke left or right | tested with scripted hands | 3 |
+| Keyboard | say "switch window" or "type" and the words | tested with computer-made voices | 2 |
+| Not covered yet | no gesture built | not built | 4 |
 
 ## Move and hover
 
@@ -381,9 +384,9 @@ Open hand, fist, or lower your hand.
 300. Stop a scroll
 301. Leave the cursor parked on a video
 
-## Not covered yet
+## Ctrl, Shift or Super with a click or drag
 
-Needs the keyboard, or a gesture we have not built.
+Second hand shows 1, 2 or 3 fingers while the first hand clicks or drags. GNOME moves windows with Super instead of Alt.
 
 302. Ctrl + click to select several files
 303. Shift + click to select a range
@@ -391,12 +394,27 @@ Needs the keyboard, or a gesture we have not built.
 305. Alt + drag to move a window from anywhere
 306. Shift + drag to keep proportions
 307. Ctrl + drag to copy a file
+
+## Back and forward
+
+Second hand, two fingers, stroke left or right.
+
 308. The back side button
 309. The forward side button
 310. Two-finger swipe to go back or forward
+
+## Keyboard
+
+Say "switch window", or "type" and the words.
+
+314. Switching apps with Alt + Tab
+315. Typing text
+
+## Not covered yet
+
+No gesture built.
+
 311. Two-finger rotate
 312. Four-finger gestures
 313. Pen pressure and tilt
-314. Switching apps with Alt + Tab
-315. Typing text
 316. Locking the pointer in first-person games
