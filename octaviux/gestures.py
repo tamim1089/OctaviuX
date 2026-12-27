@@ -151,7 +151,7 @@ class Gestures:
         self.vel = (0.0, 0.0)
         self.aim = deque(maxlen=8)     # recent cursor positions, to undo the pinch's own nudge
         self.quiet = 0.0
-        self.travel = [0.0, 0.0]
+        self.travel, self.way, self.rest = [0.0, 0.0], None, None
         self.origin = None
         self.zoom_ref = None
         self.ctrl = False
@@ -187,12 +187,12 @@ class Gestures:
             if self.count == 2 and max(map(abs, v)) > self.cfg["coast_min"]:
                 self.out.coast = True  # a flicked page keeps rolling
             else:
-                self.out.scroll_v = [0.0, 0.0]
+                self.out.halt()
             if self.ctrl:
                 self.dev.key(D.e.KEY_LEFTCTRL, False)
                 self.ctrl = False
         self.origin = self.zoom_ref = None
-        self.travel = [0.0, 0.0]
+        self.travel, self.way, self.rest = [0.0, 0.0], None, None
 
     def _gap(self, s):
         """Thumb to the nearest raised fingertip."""
@@ -267,7 +267,7 @@ class Gestures:
             self.p.lift()
             self.out.active = self.count == 1
             if self.count == 2:
-                self.out.coast, self.out.scroll_v = False, [0.0, 0.0]
+                self.out.halt()
         self.label = LABEL[self.count]
 
     # ---- 1 finger --------------------------------------------------
@@ -331,7 +331,7 @@ class Gestures:
         self.button, self.free, self.down_at = button, False, self.pos
         self.mod, extra = WITH.get(0 if by_two else self.two.count, (None, ""))
         with self.out.lock:
-            self.out.scroll_v = [0.0, 0.0]
+            self.out.halt()
             before = None if by_two else next((q for braking, q in reversed(self.aim) if not braking), None)
             if before and _d(before, self.p.c) < c["undo_px"]:
                 self.p.c = list(before)
@@ -390,16 +390,23 @@ class Gestures:
         self.travel = [self.travel[0] + step[0], self.travel[1] + step[1]]
         if math.hypot(*self.travel) < c["start"] * self.palm * self.scale:
             return
-        vx, vy = self.vel
-        if abs(vx) > 1.5 * abs(vy):
-            vy = 0.0
-        else:
-            vx = 0.0
+        # The first stroke picks one direction. Bringing the hand back does not scroll back, so you
+        # stroke again and again as on a touchpad. A short pause lets you pick a new direction.
+        v, dead = self.vel, c["scroll_dead"]
+        if self.rest is None or math.dist(self.pos, self.rest) > c["start"] * self.palm * self.scale:
+            self.rest, self.moved_at = self.pos, now         # by distance, because a still hand shakes fast but not far
+        elif now - self.moved_at > c["scroll_turn"]:
+            self.way, self.travel = None, [0.0, 0.0]
+        if self.way is None and math.hypot(*v) > dead:
+            i = 0 if abs(self.travel[0]) > abs(self.travel[1]) else 1
+            self.way = i, math.copysign(1, self.travel[i])
         # Content follows the hand: hand up moves the page up. 120 units = one wheel notch.
-        g, dead = c["scroll_gain"] * 1.2, c["scroll_dead"]
+        goal = [0.0, 0.0]
+        if self.way:
+            i, sign = self.way
+            goal[1 - i] = c["scroll_gain"] * max(0.0, v[i] * sign - dead) * (sign if i else -sign)
         with self.out.lock:
-            self.out.coast = False
-            self.out.scroll_v = [g * v if abs(v) > dead else 0.0 for v in (vy, -vx)]
+            self.out.coast, self.out.scroll_v = False, goal
 
     # ---- 3 fingers -------------------------------------------------
     def _flick(self, pos, t, now):

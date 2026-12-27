@@ -175,6 +175,15 @@ def test_two_fingers_scroll_both_ways_and_sideways():
         v, other = (r.dev.wheel_y, r.dev.wheel_x) if axis == "y" else (r.dev.wheel_x, r.dev.wheel_y)
         assert v * sign > 240 and abs(other) < 0.2 * abs(v), (to, r.dev.wheel_x, r.dev.wheel_y)
 
+def test_bringing_the_hand_back_does_not_scroll_back():
+    r = start().show(2, 0.25).show(2, 0.35, to=(640, 250)); down = r.dev.wheel_y
+    r.show(2, 0.35, to=(640, 360)); back = r.dev.wheel_y
+    assert down < -240 and back <= down, (down, back)
+    r.show(2, 0.35, to=(640, 250)); again = r.dev.wheel_y
+    assert again < back - 240, (back, again)
+    r.show(2, 0.6).show(2, 0.35, to=(640, 360))
+    assert r.dev.wheel_y > again + 240, (again, r.dev.wheel_y)
+
 def test_three_finger_flicks():
     for to, want in (((500, 360), (e.KEY_LEFTMETA, e.KEY_PAGEUP)), ((780, 360), (e.KEY_LEFTMETA, e.KEY_PAGEDOWN)),
                      ((640, 230), (e.KEY_LEFTMETA,)), ((640, 490), (e.KEY_LEFTMETA, e.KEY_D))):

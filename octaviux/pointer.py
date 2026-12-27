@@ -124,6 +124,7 @@ class Output(threading.Thread):
         self.active = False
         self.running = True
         self.scroll_v = [0.0, 0.0]     # wheel units per second, 120 = one notch
+        self.flow = [0.0, 0.0]         # what the page really does: eases towards scroll_v
         self.coast = False
         self.rem = [0.0, 0.0]
         self.pos = (pointer.c[0], pointer.c[1])
@@ -133,7 +134,7 @@ class Output(threading.Thread):
         period, prev = 1 / 125, time.monotonic()
         nxt = prev
         while self.running:
-            if not (self.active or self.scroll_v[0] or self.scroll_v[1]):
+            if not (self.active or any(self.scroll_v) or any(self.flow)):
                 time.sleep(0.016)              # nothing to move
                 nxt = prev = time.monotonic()
                 continue
@@ -153,10 +154,13 @@ class Output(threading.Thread):
                 self.pos = (self.pos[0] + a * (tx - self.pos[0]), self.pos[1] + a * (ty - self.pos[1]))
                 self.dev.move(*self.pos)
                 self.trail.append((now, self.pos))
-            if self.scroll_v[0] or self.scroll_v[1]:
-                out = []
+            if any(self.scroll_v) or any(self.flow):
+                out, a = [], 1 - math.exp(-dt / self.cfg["scroll_ease"])
                 for i in (0, 1):
-                    self.rem[i] += self.scroll_v[i] * dt
+                    self.flow[i] += a * (self.scroll_v[i] - self.flow[i])
+                    if not self.scroll_v[i] and abs(self.flow[i]) < 12:
+                        self.flow[i] = 0.0
+                    self.rem[i] += self.flow[i] * dt
                     n = int(self.rem[i])
                     self.rem[i] -= n
                     out.append(n)
@@ -164,6 +168,10 @@ class Output(threading.Thread):
                 if self.coast:
                     k = math.exp(-dt / self.cfg["scroll_coast"])
                     self.scroll_v = [s * k if abs(s) > 40 else 0.0 for s in self.scroll_v]
+
+    def halt(self):
+        """The page stops now. Call with the lock held."""
+        self.coast, self.scroll_v, self.flow = False, [0.0, 0.0], [0.0, 0.0]
 
     def where(self, t):
         """Where the cursor was at time t."""
