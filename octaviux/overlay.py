@@ -112,8 +112,9 @@ class Overlay:
         bar = Image.new("RGB", (self.W, self.BAR), PAPER[::-1])
         ImageDraw.Draw(bar).text((10, self.BAR // 2), label, font=self.font, fill=INK[::-1], anchor="lm")
         out[self.H:] = np.asarray(bar)[..., ::-1]
-        buf = cv2.cvtColor(out, cv2.COLOR_BGR2BGRA).tobytes()
-        self.win.put_image(self.gc, 0, 0, self.W, self.H + self.BAR, X.ZPixmap, self.depth, 0, buf)
+        out = cv2.cvtColor(out, cv2.COLOR_BGR2BGRA)
+        for y in range(0, len(out), 120):                    # X limits the size of one message
+            self.win.put_image(self.gc, 0, y, self.W, len(out[y:y + 120]), X.ZPixmap, self.depth, 0, out[y:y + 120].tobytes())
         self.d.flush()
 
     def close(self):
