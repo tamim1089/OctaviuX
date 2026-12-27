@@ -1,7 +1,8 @@
 <h1 align="center">
 <picture>
-<source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
-<img src="docs/logo/logo-light.svg" width="460" alt="OctaviuX">
+<source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
+<source media="(prefers-reduced-motion: reduce)" srcset="docs/logo/logo-light.svg">
+<img src="docs/logo/banner.gif" width="100%" alt="OctaviuX. Eight paper fingers slide apart and show the drawing of the logo: a tracked hand, a cursor path, a spoken word and a tree of commands.">
 </picture>
 </h1>
 
@@ -278,4 +279,4 @@ Found something that goes wrong? Open an [issue](https://github.com/tamim1089/Oc
 
 ## Credits
 
-Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). His voice: [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on LibriTTS-R (CC BY 4.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).
+Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). His voice: [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on LibriTTS-R (CC BY 4.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. The drawing in the banner shows a tracked hand, the loudness of that word, 20 of the commands as a letter tree, and a simulated shaky cursor path (red) with its filtered version (black). Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).
