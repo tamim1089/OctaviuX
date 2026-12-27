@@ -202,6 +202,13 @@
 <p><i>Microphone.</i> The laptop&rsquo;s own sound is subtracted, rumble below 80 Hz is removed, dead microphones are left out and the live ones are averaged. Noise removal is left out on purpose: a 2025 study found it made recognition worse in all 40 setups tested [1].</p>
 <p><i>Recognition.</i> A 110-million-parameter speech model scores the sound directly against about 1,600 known phrases, similar to word spotting in [2]. A larger model writes free text and settles unclear cases. The act, ask or ignore rule follows Horvitz [3].</p>
 <p><i>Hand.</i> MediaPipe finds 21 points on the hand [4]. A One Euro filter steadies the cursor [5], which moves 125 times a second. The two hands share the work as people do with paper and pen: one holds the context, the other does the precise part [6].</p>
+<p>The equations and the comparison behind each choice are in the <a href="https://github.com/tamim1089/OctaviuX#engineering">README</a>.</p>
+<div class="figs">
+<figure><img src="fig/system.svg" alt="Two columns of stages from microphone and camera to a virtual mouse and keyboard" loading="lazy"><figcaption>Fig. 17. The system. Symbols beside the arrows are signals. The red arrow carries the place you pointed at.</figcaption></figure>
+<figure><img src="fig/recognition.svg" alt="Waveform, spectrum, word pieces and phrase scores for one sentence" loading="lazy"><figcaption>Fig. 18. &ldquo;Open document viewer&rdquo;, step by step. The written text in (c) is wrong, yet the right phrase wins in (d). A score of 0 is a perfect fit.</figcaption></figure>
+<figure><img src="fig/shape.svg" alt="Three tracked hands with finger ratios, and a tap over time" loading="lazy"><figcaption>Fig. 19. Fingers and taps. Red numbers above 1.25 mean the finger is raised. Two lines keep a shaky tap from clicking three times.</figcaption></figure>
+<figure><img src="fig/cursor.svg" alt="A reach, a still hand, gain and cutoff, and lag against shake" loading="lazy"><figcaption>Fig. 20. The cursor on a simulated hand. In (d) lower left is better.</figcaption></figure>
+</div>
 </section>
 
 <section>
@@ -218,6 +225,7 @@
 <tr><td>Processor use with a hand in view</td><td>32 to 48% of one core</td></tr>
 </table>
 <p>The voice tests used computer-made voices with noise 20 dB below the speech, played through the full program in real time. The hand tests used a scripted hand. No test with a range of real people has been done yet.</p>
+<figure><img src="fig/decision.svg" alt="Score against phrase length for commands and ordinary sentences" loading="lazy"><figcaption>Fig. 21. How well the best phrase fits, for 153 commands and 40 ordinary sentences. The dashed line separates them.</figcaption></figure>
 </section>
 
 <section>
