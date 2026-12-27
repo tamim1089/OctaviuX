@@ -256,7 +256,8 @@ class Voice:
             if r[2] > max(gap - 12, c["ask"]) and any((p.kind, p.name) == (r[1].kind, r[1].name) for p in parts):
                 return self.do(r[1], text, ended, [q for q in top[:4] if q is not r])
         near = c["ask"] * (1.5 if time.monotonic() < self.called else 1)      # after his name he tries harder
-        if first and gap > max(near, -6 - 2 * len(first[0])):
+        # Room noise resembles short words such as "hold", so only ask about those after his name.
+        if first and gap > near and (len(first[0]) >= 8 or time.monotonic() < self.called):
             return self.ask("Did you mean", [r for r in top[:3] if r[2] > gap - 8 and r[1].arg != "name"], t)
         # Anything else is you talking to somebody. Show it only when it was nearly a command.
         if first and gap > c["ask"] * 1.6 and len(t.split()) < 5:
