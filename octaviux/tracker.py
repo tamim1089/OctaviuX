@@ -52,7 +52,7 @@ class Tracker:
     def reset(self):
         self.roi = self.roi2 = None          # (cx, cy, size, angle) in full-image pixels
         self.other, self.n, self.gone = None, 0, 0
-        self.crop = None
+        self.crop, self.glow, self.dim, self.miss = None, None, False, 0
 
     # ---- image quality -------------------------------------------------
     def enhance(self, crop):
@@ -60,7 +60,9 @@ class Tracker:
         3.1% -> 2.2% of palm length, palms found 19/28 -> 28/28. CLAHE and sharpening found 6/28."""
         m = max(float(crop[::4, ::4].mean()), 2.0) / 255
         g = round(min(4.0, max(1.0, np.log(m) / np.log(110 / 255))), 1)
-        if g < 1.15:
+        if self.dim and m > 0.46:
+            g = round(max(0.25, np.log(m) / np.log(110 / 255)), 1)        # washed out by a bright screen: darken
+        elif g < 1.15:
             return crop                        # bright enough already
         if g not in self.luts:
             self.luts[g] = (255 * (np.arange(256) / 255) ** (1 / g)).astype(np.uint8)
@@ -112,6 +114,7 @@ class Tracker:
                       [s * k, c * k, cy - (s + c) * size / 2]], np.float32)
         crop = cv2.warpAffine(img, M / scale, (LM, LM), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                               borderMode=cv2.BORDER_REPLICATE)
+        self.glow = float(crop[56:168:4, 56:168:4].mean())      # how bright the hand is, for the camera
         crop = self.enhance(crop)
         self.crop = crop
         x = crop[None, ..., ::-1].astype(np.float32) * (1 / 255.0)
@@ -165,6 +168,10 @@ class Tracker:
                     hand, self.roi = self._follow(img, scale, roi)
                 elif self.other is None and self.two:
                     self.other, self.roi2 = self._follow(img, scale, roi)
+        # Not found: look again in the other tone. On washed-out test pictures this found 14 of 21 hands, not 6.
+        self.miss = 0 if hand else self.miss + 1
+        if self.miss and self.miss % 3 == 0:
+            self.dim = not self.dim
         # The first hand left and stayed away for a third of a second: the second one takes over.
         self.gone = 0 if hand else self.gone + 1
         if self.gone > 10 and self.other:

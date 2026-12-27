@@ -14,9 +14,31 @@ import time
 from collections import deque
 
 
+class Shake:
+    """Measures how much the tracking shakes on this camera, in this light, right now.
+
+    A hand cannot reverse within 1/30 s, so what is left of three positions in a row after taking
+    out a straight line is tracking error. The 35% point ignores the frames where you really turn."""
+    def __init__(self, start=2.0):
+        self.p, self.d, self.size = deque(maxlen=3), deque(maxlen=60), start
+
+    def __call__(self, x, y):
+        self.p.append((x, y))
+        if len(self.p) == 3:
+            a, b, c = self.p
+            self.d += [abs(a[0] - 2 * b[0] + c[0]), abs(a[1] - 2 * b[1] + c[1])]
+            if len(self.d) >= 30:
+                now = sorted(self.d)[int(0.35 * len(self.d))] / (0.4538 * math.sqrt(6))
+                self.size += 0.1 * (min(15.0, max(0.2, now)) - self.size)
+        return self.size
+
+
 class OneEuro:
-    def __init__(self, mincut, beta, dcut=1.5):
-        self.mincut, self.beta, self.dcut = mincut, beta, dcut
+    """The filter, plus two things that follow the measured shake: speed that is only shake does not
+    open the filter, and a still hand must leave a small circle before the cursor moves."""
+    def __init__(self, mincut, beta, dcut=1.5, calm=0.0):
+        self.mincut, self.beta, self.dcut, self.calm = mincut, beta, dcut, calm
+        self.shake, self.out = Shake(), None
         self.x = None
         self.dx = (0.0, 0.0)
 
@@ -27,16 +49,25 @@ class OneEuro:
 
     def __call__(self, x, y, dt):
         if self.x is None:
-            self.x, self.dx = (x, y), (0.0, 0.0)
+            self.x, self.dx, self.out = (x, y), (0.0, 0.0), (x, y)
+            self.shake.p.clear()
+            self.shake(x, y)
             return self.x
+        s = self.calm * self.shake(x, y)
         a = self._a(self.dcut, dt)
         px, py = self.x
         dx = self.dx[0] + a * ((x - px) / dt - self.dx[0])
         dy = self.dx[1] + a * ((y - py) / dt - self.dx[1])
         self.dx = (dx, dy)
-        a = self._a(self.mincut + self.beta * math.hypot(dx, dy), dt)
+        still = 2 * s * math.sqrt(2) / dt * math.sqrt(a / (2 - a))            # speed that shake alone would show
+        a = self._a(self.mincut + self.beta * max(0.0, math.hypot(dx, dy) - still), dt)
         self.x = (px + a * (x - px), py + a * (y - py))
-        return self.x
+        r = 1.6 * s * math.sqrt(a / (2 - a))                                  # what is left of the shake
+        gap = math.dist(self.x, self.out)
+        if gap > r:
+            k = 1 - r / gap
+            self.out = (self.out[0] + k * (self.x[0] - self.out[0]), self.out[1] + k * (self.x[1] - self.out[1]))
+        return self.out
 
     def reset(self):
         self.x = None
@@ -58,7 +89,7 @@ class Pointer:
 
     def __init__(self, cfg, screen):
         self.cfg, (self.w, self.h) = cfg, screen
-        self.f = OneEuro(cfg["mincut"], cfg["beta"])
+        self.f = OneEuro(cfg["mincut"], cfg["beta"], calm=cfg["calm"])
         self.c = [self.w / 2, self.h / 2]
         self.v = (0.0, 0.0)
         self.t = 0.0
@@ -109,7 +140,8 @@ class Pointer:
     def at(self, now):
         """Cursor position to show at time now, led by the current speed."""
         lead = min(max(0.0, now - self.t), self.cfg["max_lead"]) * self.cfg["lead"]
-        lead *= min(1.0, math.hypot(*self.v) / self.cfg["lead_speed"])
+        fade = self.cfg["lead_speed"] + 60 * self.cfg["calm"] * self.f.shake.size      # do not predict from shake
+        lead *= min(1.0, math.hypot(*self.v) / fade)
         return (min(self.w - 1.0, max(0.0, self.c[0] + self.v[0] * lead)),
                 min(self.h - 1.0, max(0.0, self.c[1] + self.v[1] * lead)))
 

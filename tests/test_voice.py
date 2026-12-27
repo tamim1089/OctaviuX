@@ -53,6 +53,27 @@ def test_his_name_and_polite_words():
     assert after_name("Octavius, type hello please call me now") == "type hello please call me now"
 
 
+def test_closing_by_name():
+    assert [a.name for a in c.parse("close wikipedia")] == ["Close Wikipedia"]
+    assert c.parse("close the wikipedia tab")[0].name == "Close Wikipedia"
+    assert c.parse("close tab")[0].name == "Close tab" and c.parse("close window")[0].ask
+
+
+def test_own_words():
+    """Needs the meaning model. Opposites must never be mixed up, and talk without his name does nothing."""
+    d = Path(__file__).resolve().parent.parent / "models/meaning"
+    if not (d / "model.onnx").exists():
+        return
+    from octaviux.meaning import Meaning
+    m = Meaning(d, c)
+    for t, w in (("move this window to the left side of the screen", ["Left half"]), ("put this on the right side of my screen", ["Right half"]),
+                 ("could you make the sound louder", ["Volume up"]), ("get rid of the wikipedia tab", ["Close Wikipedia"]),
+                 ("go to youtube and search for piano music", ["Search piano music"])):
+        assert [a.name for a in m(t, True)] == w, (t, m(t, True))
+    for t in ("she told me the music was too loud last night", "close the door behind you", "we watched a movie on netflix"):
+        assert not m(t), t
+
+
 def test_his_lines_are_16_bit():
     """paplay turns 24-bit FLAC into silence or loud static."""
     files = list((Path(__file__).resolve().parent.parent / "voice").glob("*.flac"))

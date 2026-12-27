@@ -175,7 +175,7 @@ def main():
             done = time.monotonic()
             work.append(done - t0)
             age.append(done - t)
-            cam.light(cam.mean, done)
+            cam.light(cam.mean, done, tracker.glow if hand else None)
             for name in g.events:
                 if a.stats or a.dry_run:
                     print("  ", name, flush=True)

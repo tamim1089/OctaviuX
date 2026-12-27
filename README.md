@@ -87,6 +87,9 @@ Say "Octavius" or "Octaviux" and he answers "Yes, my master". Commands also work
 | search | search weather in Dubai |
 | sound and light | volume up three times, mute, brighter |
 | fix | wrong, again, stop |
+| in your own words | "make it louder", "get rid of this tab", "go to youtube and search for piano music" |
+| close what is open | close wikipedia, close the calculator |
+| what he opened | what did you start |
 | rest | stop listening, wake up |
 | end the program | terminate yourself |
 
@@ -180,7 +183,7 @@ A short word has few steps in which to disagree with the sound, so it must fit m
 
 **Fig. 3.** All 193 test clips. The lowest command is at -21.6 and the highest ordinary sentence at -32.8. Computer-made voices, noise 20 dB below speech.
 
-He acts before you stop talking when $`g_1>-4`$, $`g_1-g_2>6`$ and no longer phrase begins the same way. Otherwise he waits for silence: 130 ms after a clear match, 450 ms after an unclear one, 900 ms after an unfinished one such as "open".
+He acts before you stop talking when $`g_1>-4`$, $`g_1-g_2>6`$ and no longer phrase begins the same way. He must also hear the same match twice, 0.16 s apart. Otherwise he waits for silence: 320 ms after a clear match, 650 ms after an unclear one, 900 ms after an unfinished one such as "open".
 
 ### IV. From picture to hand
 
@@ -273,4 +276,4 @@ Found something that goes wrong? Open an [issue](https://github.com/tamim1089/Oc
 
 ## Credits
 
-Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). His voice: [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on LibriTTS-R (CC BY 4.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. The drawing in the banner shows a tracked hand, the loudness of that word, 20 of the commands as a letter tree, and a simulated shaky cursor path (red) with its filtered version (black). Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).
+Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). Meaning model: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache 2.0). His voice: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. The drawing in the banner shows a tracked hand, the loudness of that word, 20 of the commands as a letter tree, and a simulated shaky cursor path (red) with its filtered version (black). Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).

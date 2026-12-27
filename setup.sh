@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the Python packages and downloads the speech models (about 590 MB). Safe to run again.
+# Installs the Python packages and downloads the speech models (about 610 MB). Safe to run again.
 set -e
 cd "$(dirname "$0")"
 if [ ! -x .venv/bin/python ]; then
@@ -22,6 +22,10 @@ fetch() {   # folder, archive
 fetch fast sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8
 fetch big sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8
 [ -f models/speech/silero_vad.onnx ] || curl -fL "$from/silero_vad.onnx" -o models/speech/silero_vad.onnx
+mkdir -p models/meaning
+hf=https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main
+[ -f models/meaning/model.onnx ] || curl -fL "$hf/onnx/model_quantized.onnx" -o models/meaning/model.onnx
+[ -f models/meaning/vocab.txt ] || curl -fL "$hf/vocab.txt" -o models/meaning/vocab.txt
 sha256sum --quiet -c models/speech.sha256 && echo "Models are complete."
 
 [ -w /dev/uinput ] || echo 'One more step, so it may move the mouse. Run this, then log out and in:

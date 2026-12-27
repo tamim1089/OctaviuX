@@ -83,6 +83,7 @@ CONTROL = {"yes|yeah|yep|do it|confirm|sure": "yes", "no|nope|don't": "no",
            "hold|grab|grab it|grab this|pick it up|start dragging|move this|take this": "hold", "drop|drop it|let go|release|put it there|put it here|drop it here": "drop",
            "keep scrolling|keep scrolling down": "roll down", "keep scrolling up": "roll up", "faster": "faster",
            "slower": "slower", "show grid|grid": "grid", "hide grid": "cancel",
+           "what did you start|what did you open|show what you started|show your list": "started",
            "what can i say|help|show commands": "help"}
 CONTROL |= dict.fromkeys(NAMES, "name")
 ANSWERS = ["yes", "yeah", "yep", "do it", "confirm", "sure", "no", "nope", "don't", "cancel", "stop", "never mind",
@@ -105,6 +106,7 @@ REVERSE = {"Next workspace": "Previous workspace", "Previous workspace": "Next w
 ALIAS = {"browser": "web browser", "vs code": "visual studio code", "code": "visual studio code", "chrome": "google chrome",
          "file manager": "files", "editor": "text editor", "notepad": "text editor", "calc": "calculator",
          "system settings": "settings", "command line": "terminal", "console": "terminal"}
+SHUT = re.compile(r"^(?:close|quit|exit|shut)\s+(?:the |my )?(.+)$")
 VERB = re.compile(r"^(?:open up|open|launch|start|run|go to|show me|show|switch to|bring up)\s+(?:the |my |a |an )?(.+)$")
 FILLER = re.compile(r"\b(?:please|hey|okay|ok|um|uh|now|can you|could you|would you|i want to|i want you to|let's|for me)\b")
 NUM = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "once": "1", "twice": "2"}
@@ -219,6 +221,7 @@ class Commands:
         out = dict.fromkeys(p for p, a in self.fixed.items() if p not in ANSWERS)
         for v in ("open", "launch", "start", "go to", "show me", "switch to"):
             out |= dict.fromkeys(f"{v} {p}" for p in self.places)
+        out |= dict.fromkeys(f"close {p}" for p in self.places if f"close {p}" not in self.fixed)
         for p, a in self.fixed.items():
             if a.kind == "keys" and not a.ask:
                 out |= dict.fromkeys(f"{p} {n}" for n in ("twice", "three times", "five times"))
@@ -238,6 +241,11 @@ class Commands:
         first = top[0]
         rival = next((x for x in top[1:] if x[2] != first[2]), (0, None, None))
         return first[2], first[0], rival[2], rival[0]
+
+    @staticmethod
+    def closing(place, score=100):
+        """Closing a whole browser takes every tab with it, so that one asks first."""
+        return Action("close", "Close " + place[1], place, score, bool(re.search("brave|chrom|firefox|browser|edge", str(place[2]), re.I)) and place[0] == "app")
 
     def one(self, t):
         """One spoken phrase -> Action or None."""
@@ -262,6 +270,11 @@ class Commands:
             if p and (best is None or ps >= best.score):
                 close = ps < 100 and ps - qs < 5
                 best = Action(p[0], "Open " + p[1], p[2], ps, close, 1, Action(q[0], "Open " + q[1], q[2], qs) if close and q else None)
+        m = SHUT.match(t)
+        if m and score < 100:
+            p, ps = max((self._best(x, self.sq_places)[:2] for x in (m[1], re.sub(r" (?:tab|window|app)$", "", m[1]))), key=lambda r: r[1])
+            if p and ps >= 90 and (best is None or ps >= best.score):
+                best = self.closing(p, ps)
         if best is None or best.score < self.ASK:
             return None
         if best.score < self.ACT:

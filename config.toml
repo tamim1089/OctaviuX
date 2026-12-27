@@ -11,6 +11,7 @@ beta = 0.006         # Higher = less lag when fast
 lead = 0.85          # share of the delay to predict away. Higher = snappier, may overshoot
 max_lead = 0.06      # s
 lead_speed = 300     # screen px/s: below this the prediction fades out
+calm = 1.0           # how strongly the cursor adapts to the shake it measures. 0 = off, 1.5 = very calm
 glide = 0.004        # s, smoothing between camera frames
 
 [gesture]

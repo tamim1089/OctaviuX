@@ -25,7 +25,7 @@ def font(size):
 
 
 class Overlay:
-    W, H, BAR = 256, 144, 26
+    W, H, BAR = 368, 207, 32
 
     def __init__(self, margin=16, picture=True):
         if not picture:
@@ -41,7 +41,7 @@ class Overlay:
         self.win.map()
         self.gc = self.win.create_gc()
         self.depth = s.root_depth
-        self.margin, self.font, self.big = margin, font(15), font(18)
+        self.margin, self.font, self.big = margin, font(17), font(19)
         self.box, self.lines = None, None
 
     def _window(self, x, y, w, h):

@@ -18,8 +18,10 @@ import numpy as np
 import sherpa_onnx
 
 from .commands import ANSWERS, NAMES, REVERSE, Action, Commands, after_name, clean, squash
+from .desk import Desk
 from .device import LEFT
 from .hear import Net, Phrases, greedy
+from .meaning import Meaning
 from .mic import BLOCK, RATE, Mic
 
 LEARNED = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "octaviux/learned.json"
@@ -67,7 +69,9 @@ class Voice:
         self.net = Net(folder / "fast", cfg["threads"])
         self.all = Phrases(self.cmd.phrases(), self.net.tokens, LEAD)
         self.short = Phrases(ANSWERS, self.net.tokens, LEAD)
-        self.big, self.folder = None, folder
+        self.big, self.mean, self.folder = None, None, folder
+        self.desk = Desk(dev, lock)
+        self.sure_of, self.usual, self.level_now = "", None, None                 # the phrase heard twice in a row, how loud you usually are in dB
         self.reply = Reply(folder.parent.parent / "voice", cfg["replies"])
         self.called = 0.0                                   # until when he is listening closely, after his name
         self.mic = Mic(folder / "silero_vad.onnx", cfg["echo_cancel"]) if cfg.get("mic", True) else None
@@ -91,6 +95,8 @@ class Voice:
 
     def _load_big(self):
         """The larger model writes free text (dictation, searches) and gives a second opinion."""
+        if (self.folder.parent / "meaning/model.onnx").exists():
+            self.mean = Meaning(self.folder.parent / "meaning", self.cmd)
         d = self.folder / "big"
         if not d.is_dir() or not self.cfg["second_opinion"]:
             return
@@ -205,8 +211,10 @@ class Voice:
         while words and (words[0] in LEAD or squash(words[0])[:5] == "oktav"):
             words.pop(0)
         if not top or squash("".join(words)) != squash(top[0][0]):
+            self.sure_of = ""
             return False                                    # part of a longer sentence: wait and see
-        return bool(self.awake and top[0][2] > -4 and (len(top) < 2 or top[0][2] - top[1][2] > 6)
+        before, self.sure_of = self.sure_of, top[0][0]
+        return bool(self.awake and before == top[0][0]      # heard the same twice, 0.16 s apart and top[0][2] > -4 and (len(top) < 2 or top[0][2] - top[1][2] > 6)
                     and self.cmd.finished(top[0][0]))
 
     def wait(self, g):
@@ -219,12 +227,13 @@ class Voice:
             return 900
         if t.startswith(("type ", "write ", "search ", "google ")):
             return 700
-        return 130 if top and top[0][2] > self.enough(top[0][0]) else 450
+        return 320 if top and top[0][2] > self.enough(top[0][0]) else 650
 
     # ---- deciding --------------------------------------------------
     def decide(self, guess, x, ended):
         top, text = guess
         c = self.cfg
+        level = self.level_now = 10 * np.log10(np.percentile((x[:len(x) // BLOCK * BLOCK].reshape(-1, BLOCK) ** 2).mean(1), 90) + 1e-12) if len(x) >= BLOCK else -99.0
         t = clean(text)
         first = top[0] if top else None
         gap = first[2] if first else -99.0
@@ -256,14 +265,29 @@ class Voice:
         for r in top[:4]:                                   # both models point at the same action
             if r[2] > max(gap - 12, c["ask"]) and any((p.kind, p.name) == (r[1].kind, r[1].name) for p in parts):
                 return self.do(r[1], text, ended, [q for q in top[:4] if q is not r])
-        near = c["ask"] * (1.5 if time.monotonic() < self.called else 1)      # after his name he tries harder
-        # Room noise resembles short words such as "hold", so only ask about those after his name.
-        if first and gap > near and (len(first[0]) >= 8 or time.monotonic() < self.called):
-            return self.ask("Did you mean", [r for r in top[:3] if r[2] > gap - 8 and r[1].arg != "name"], t)
+        called = time.monotonic() < self.called               # after his name he tries harder
+        if self.mean and len(t.split()) > 1 and (called or self.mean(t, True)):
+            words = self.text(x) or text                    # said in your own words: the larger model writes it down
+            for p in (acts := self.mean(words, called) or self.mean(t, called)):
+                self.do(p, words, ended)
+            if acts:
+                return
+        # He only asks when it was nearly a command, in your usual voice, and shares a word with what he heard.
+        if first and (called or gap > c["ask"] * 0.6 and level > (self.usual or -99) - 10):
+            rows = [r for r in top[:3] if r[2] > max(gap - 8, c["ask"]) and r[1].arg != "name" and self.alike(r[0], t)]
+            if rows:
+                return self.ask("Did you mean", rows, t)
+            if called:
+                self.reply("again")
         # Anything else is you talking to somebody. Show it only when it was nearly a command.
         if first and gap > c["ask"] * 1.6 and len(t.split()) < 5:
             self.label = "Did not catch that"
             self.log("ignored", text, f"{first[0]} {gap:.0f}")
+
+    @staticmethod
+    def alike(phrase, heard):
+        """True when they share a real word. A close score alone is often just noise."""
+        return bool({w for w in phrase.split() if len(w) > 3} & set(heard.split())) or squash(phrase) == squash(heard)
 
     def addressed(self, said, top, x, text, ended):
         """He was called by name. Do it, ask, or say it was not clear, but never stay silent."""
@@ -278,8 +302,13 @@ class Voice:
                 for p in parts:
                     self.do(p, text, ended)
                 return
+            acts = self.mean(words, True) if self.mean else []
+            for p in acts:
+                self.do(p, text, ended)
+            if acts:
+                return
             rows += [(words, p, 0) for p in self.cmd.parse(words)]
-        rows += [r for r in top if r[1].arg != "name" and r[2] > self.cfg["ask"] * 2]
+        rows += [r for r in top if r[1].arg != "name" and r[2] > self.cfg["ask"] and self.alike(r[0], said)]
         one_each = {(r[1].kind, r[1].name): r for r in reversed(rows)}
         if one_each:
             return self.ask("Did you mean", list(one_each.values())[::-1][:3], said)
@@ -340,6 +369,8 @@ class Voice:
             self.reply("sure")
             return
         self._close(a.name)
+        if self.level_now is not None:                      # learn how loud you are, so far voices are not asked about
+            self.usual = self.level_now if self.usual is None else 0.8 * self.usual + 0.2 * self.level_now
         try:
             self.todo.put_nowait((a, ended, list(others)))
             self.reply("done")
@@ -392,6 +423,9 @@ class Voice:
             self.awake = w == "wake"
             self.reply(w)
             self._close("Listening" if self.awake else "Asleep, say wake up")
+        elif w == "started":
+            rows = self.desk.rows()[:8]
+            self.card, self.until, self.options, self.phrases = ["I started"] + rows if rows else ["I started nothing yet"], time.monotonic() + 10, [None], [""]
         elif w == "help":
             self.card, self.until, self.options, self.phrases = ["You can say"] + HELP, time.monotonic() + 12, [None], [""]
 
@@ -467,12 +501,19 @@ class Voice:
                 self.grid.hide()
         elif a.kind == "type":
             self.dev.type(a.arg)
+        elif a.kind == "close":
+            self.label = self.desk.close(a.arg)
+        elif a.kind in ("app", "url") and self.desk.show(a):
+            self.label = f"{a.name[5:]} was open already"
         else:
+            before = self.desk.before(a)
             cmd = {"app": lambda: ["gtk-launch", a.arg], "url": lambda: ["xdg-open", a.arg], "run": lambda: a.arg,
                    "search": lambda: ["xdg-open", a.arg[0] + quote(a.arg[1])]}[a.kind]()
             p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                  start_new_session=True)
             threading.Thread(target=self._check, args=(p, a.name), daemon=True).start()
+            if before:
+                threading.Thread(target=self.desk.note_new, args=(a.name[5:], before, a.arg if a.kind == "url" else None), daemon=True).start()
 
     def _check(self, p, name):
         try:
