@@ -76,7 +76,6 @@ class Voice:
         self.called = 0.0                                   # until when he is listening closely, after his name
         self.mic = Mic(folder / "silero_vad.onnx", cfg["echo_cancel"]) if cfg.get("mic", True) else None
         self.label, self.level = "Listening", 0.0
-        self.heard_at = -9.0                                # when you last made a sound: an open mouth is then no click
         self.card, self.options, self.until = [], [], 0.0    # the open question
         self.heard, self.said, self.after, self.over = "", "", 0.0, False
         self.awake, self.running = True, True
@@ -148,8 +147,6 @@ class Voice:
             y = x[self.mic.live()].mean(0)                  # you sit in front, so your voice adds up here
             self.level = self.mic.level
             now = time.monotonic()
-            if talking and not self.reply.talking():
-                self.heard_at = now
             if self.options and now > self.until:
                 self._close("Listening")
             if not clip:

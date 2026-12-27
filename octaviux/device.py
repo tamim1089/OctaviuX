@@ -26,11 +26,6 @@ class Device:
         self.down = set()
         self.notch = [0, 0]
         self.last = None
-        self.sent = 0.0                        # when our last event went out
-
-    def _syn(self, dev):
-        dev.syn()
-        self.sent = time.monotonic()
 
     def move(self, x, y):
         p = (int(x / (self.w - 1) * N), int(y / (self.h - 1) * N))
@@ -39,14 +34,14 @@ class Device:
         self.last = p
         self.ptr.write(e.EV_ABS, e.ABS_X, p[0])
         self.ptr.write(e.EV_ABS, e.ABS_Y, p[1])
-        self._syn(self.ptr)
+        self.ptr.syn()
 
     def button(self, b, pressed):
         if pressed == (b in self.down):
             return
         (self.down.add if pressed else self.down.discard)(b)
         self.ptr.write(e.EV_KEY, b, int(pressed))
-        self._syn(self.ptr)
+        self.ptr.syn()
 
     def wheel(self, dy, dx=0):
         """dy > 0 scrolls up. Units: 120 = one wheel notch."""
@@ -62,11 +57,11 @@ class Device:
             if n:
                 self.notch[i] -= n * 120
                 self.ptr.write(e.EV_REL, lo, n)
-        self._syn(self.ptr)
+        self.ptr.syn()
 
     def key(self, code, pressed):
         self.kbd.write(e.EV_KEY, code, int(pressed))
-        self._syn(self.kbd)
+        self.kbd.syn()
 
     def combo(self, *codes):
         for c in codes:
@@ -88,7 +83,7 @@ class Device:
             self.button(b, False)
         for c in KEYS:
             self.kbd.write(e.EV_KEY, c, 0)
-        self._syn(self.kbd)
+        self.kbd.syn()
 
     def close(self):
         self.release_all()
