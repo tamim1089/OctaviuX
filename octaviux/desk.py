@@ -2,18 +2,18 @@
 
 Wayland lets no program list or raise windows. The accessibility service does tell their titles and
 which one is in front, so everything here is done with ordinary shortcuts and then checked by title."""
-import difflib
 import json
 import os
 import re
+import select
 import shutil
 import subprocess
-import sys
+import threading
 import time
 from pathlib import Path
 
-if __name__ != "__main__":
-    from .apps import family
+from .apps import family
+from .pick import counted, pick
 
 TABLE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "octaviux-started.json"     # gone after a log-out, like the windows
 BROWSER = re.compile(r"brave|chrom\w*|edge|vivaldi", re.I)
@@ -24,22 +24,36 @@ def squeeze(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+class Helper:
+    """screen.py as one process that stays open. If it dies or hangs it is started again for the next question."""
+    def __init__(self):
+        self.p, self.lock = None, threading.Lock()
+
+    def __call__(self, *order, wait=3.0):
+        with self.lock:
+            try:
+                if self.p is None or self.p.poll() is not None:
+                    self.p = subprocess.Popen(["/usr/bin/python3", "-I", str(Path(__file__).with_name("screen.py"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                              stderr=subprocess.DEVNULL, text=True)
+                self.p.stdin.write(json.dumps(order) + "\n")
+                self.p.stdin.flush()
+                if select.select([self.p.stdout], [], [], wait)[0]:
+                    r = json.loads(self.p.stdout.readline())
+                    return None if isinstance(r, dict) else r
+            except (OSError, ValueError):
+                pass
+            if self.p:
+                self.p.kill()                                # a late answer must not be taken for the next one
+                self.p.wait()
+                self.p = None
+
+
+screen = Helper()
+
+
 def look(was=None, word="", wait=0.0):
     """[{id, app, pid, title, front}]. With wait: until the front window is no longer `was` or its title has `word`."""
-    try:
-        r = subprocess.run(["/usr/bin/python3", "-I", __file__, json.dumps([was, word, wait])], capture_output=True, text=True, timeout=wait + 3)
-        return json.loads(r.stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return []                                            # no accessibility service: he opens things as before
-
-
-def tap(name):
-    """Presses the button, menu or link with this name in the window in front. Returns its full name, or ""."""
-    try:
-        r = subprocess.run(["/usr/bin/python3", "-I", __file__, json.dumps(["tap", name])], capture_output=True, text=True, timeout=4)
-        return json.loads(r.stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return ""
+    return screen("look", was, word, wait, wait=wait + 3) or []      # no accessibility service: he opens things as before
 
 
 def overview(show=None):
@@ -210,33 +224,39 @@ class Desk:
             self.keys("ESC")
             time.sleep(0.25)
 
-    def press(self, name):
-        """Presses something by its name. Browsers and VS Code keep their buttons to themselves, so there it
-        goes through the page search or the command list. Returns what to show."""
-        w = front(look())
-        kind = family(w["app"]) if w else ""
-        done = "" if kind in ("web", "code") else tap(name)
-        if done:
-            return f"Clicked {done}"
-        if kind == "web":
-            self.keys("LEFTCTRL", "F")
-            time.sleep(0.25)
-            with self.lock:
-                self.dev.type(name)
-            time.sleep(0.45)
-            self.keys("ESC")                                 # closing the search puts the focus on the link it found
-            time.sleep(0.1)
+    def find(self, name, meaning=None, guess=None):
+        """The control you mean in the window in front: [number, kind, its full name], or None. First your words, then their
+        meaning, then the names that the language model expects for it. The model is never shown the screen."""
+        items = screen("controls") or []
+        n = pick(name, items, meaning)
+        if n is None and items and guess and not counted(name):
+            n = next((k for g in guess(name) if (k := pick(g, items)) is not None), None)
+        return None if n is None else items[n]
+
+    def press(self, item):
+        """Presses what find() found. Returns what to show."""
+        done = screen("act", item[0])
+        if done == "focus":
             self.keys("ENTER")
-            return f"Clicked {name}"
-        if kind == "code":
-            self.keys("LEFTCTRL", "LEFTSHIFT", "P")
-            time.sleep(0.4)
-            with self.lock:
-                self.dev.type(name)
-            time.sleep(0.4)
-            self.keys("ENTER")
-            return f"Ran {name}"
-        return f"I cannot find {name} here"
+        return f"Clicked {item[2] or item[1]}" if done else f"{item[2] or item[1]} cannot be pressed now"
+
+    def fill(self, item, text):
+        if not screen("act", item[0], True):
+            return "I cannot type there"
+        time.sleep(0.12)                                     # the page hears of it a moment after the browser says so
+        with self.lock:
+            self.dev.type(text)
+        return "Typed"
+
+    def command_list(self, name):
+        """VS Code has a list of everything it can do, so an order without a button goes there."""
+        self.keys("LEFTCTRL", "LEFTSHIFT", "P")
+        time.sleep(0.4)
+        with self.lock:
+            self.dev.type(name)
+        time.sleep(0.4)
+        self.keys("ENTER")
+        return f"Ran {name}"
 
     def put(self, text, lang, name):
         """Puts written text where the cursor is. With no place to write in front, it becomes a new file."""
@@ -294,58 +314,3 @@ class Desk:
         self.table.pop(name, None)
         self._save()
         return f"Closed {name}"
-
-
-def _watch(was, word, wait):
-    import gi
-    gi.require_version("Atspi", "2.0")
-    from gi.repository import Atspi
-    end = time.monotonic() + wait
-    while True:
-        out, desk = [], Atspi.get_desktop(0)
-        for i in range(desk.get_child_count()):
-            app = desk.get_child_at_index(i)
-            try:
-                for j in range(app.get_child_count() if app else 0):
-                    w = app.get_child_at_index(j)
-                    w.clear_cache()
-                    if w.get_role_name() in ("frame", "window", "dialog") and app.get_name() != "gnome-shell":
-                        out.append({"id": f"{app.get_process_id()}{w.path}", "app": app.get_name() or "", "pid": app.get_process_id(), "title": w.get_name() or "",
-                                    "front": w.get_state_set().contains(Atspi.StateType.ACTIVE)})
-            except Exception:
-                continue                                     # a window that closed while we looked
-        f = front(out)
-        if time.monotonic() >= end or f and (word and word in squeeze(f["title"]) or was and [f["pid"], f["title"]] != was):
-            return out
-        time.sleep(0.03)
-
-
-def _tap(name):
-    import gi
-    gi.require_version("Atspi", "2.0")
-    from gi.repository import Atspi
-    want, best, desk, S = squeeze(name), (0.0, None, ""), Atspi.get_desktop(0), Atspi.StateType
-    wins = [w for i in range(desk.get_child_count()) if (app := desk.get_child_at_index(i)) and app.get_name() != "gnome-shell"
-            for j in range(app.get_child_count()) if (w := app.get_child_at_index(j)) and w.get_state_set().contains(S.ACTIVE)]
-    todo, end, seen = wins[:1], time.monotonic() + 2.5, 0
-    while todo and time.monotonic() < end:
-        a = todo.pop(0)
-        seen += 1
-        try:
-            label = squeeze(a.get_name() or a.get_description() or "")
-            if label and a.get_action_iface() and a.get_n_actions():
-                st = a.get_state_set()
-                score = 1.0 if label == want else 0.9 if label.startswith(want) else 0.8 if want in label and len(want) > 3 else difflib.SequenceMatcher(None, want, label).ratio() * 0.9
-                if score > best[0] and st.contains(S.SHOWING) and st.contains(S.SENSITIVE):
-                    best = score, a, a.get_name() or a.get_description()
-            todo += [c for k in range(min(a.get_child_count(), 400)) if (c := a.get_child_at_index(k))]
-        except Exception:
-            continue                                         # a button that went away while we looked
-        if best[0] == 1.0:
-            break
-    return best[2] if best[0] > 0.72 and best[1].do_action(0) else ""
-
-
-if __name__ == "__main__":
-    a = json.loads(sys.argv[1])
-    print(json.dumps(_tap(a[1]) if a[0] == "tap" else _watch(*a)))

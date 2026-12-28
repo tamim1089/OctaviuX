@@ -74,6 +74,17 @@ class Meaning:
         v = next(iter(v.values()))[0].mean(0)
         return v / np.linalg.norm(v)
 
+    def vectors(self, texts):
+        """Many short texts in one run."""
+        rows = [self.ids(t) for t in texts]
+        i = np.zeros((len(rows), max(map(len, rows))), np.int64)
+        for k, r in enumerate(rows):
+            i[k, :len(r)] = r
+        m = (i > 0).astype(np.int64)
+        v = next(iter(self.net.infer({"input_ids": i, "attention_mask": m, "token_type_ids": np.zeros_like(i)}).values()))
+        v = (v * m[..., None]).sum(1) / m.sum(1, keepdims=True)
+        return v / np.linalg.norm(v, axis=1, keepdims=True)
+
     def nearest(self, text):
         """(action, likeness 0..1, lead over the next different action)"""
         s, w = self.table @ self.vector(text), set(text.split())

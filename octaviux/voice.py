@@ -8,6 +8,7 @@ import os
 import queue
 import random
 import subprocess
+import textwrap
 import threading
 import time
 from collections import deque
@@ -17,9 +18,10 @@ from urllib.parse import quote
 import numpy as np
 import sherpa_onnx
 
+from . import shell
 from .apps import family
 from .brain import Brain
-from .commands import ANSWERS, NAMES, REVERSE, Action, Commands, after_name, clean, squash
+from .commands import ANSWERS, LOSES, NAMES, REVERSE, Action, Commands, after_name, clean, squash
 from .desk import Desk, front, look
 from .device import LEFT
 from .hear import Net, Phrases, greedy
@@ -95,6 +97,8 @@ class Voice:
         self.last, self.last_t, self.last_alt = None, 0.0, []
         self.held, self.roll = False, 0.0
         self.todo = queue.Queue(maxsize=8)
+        self.other = {}                                      # button -> other names it may have
+        self.answer, self.past = "", deque(maxlen=6)          # the full text of his last answer, and the last three turns of talk
         self.sound = queue.Queue(maxsize=200)
         try:
             self.learned = json.loads(LEARNED.read_text())
@@ -102,11 +106,12 @@ class Voice:
             self.learned = {}
 
     def start(self):
-        for f in (self._capture, self._listen, self._work, self._roll, self._load_big):
+        for f in (*((self._capture, self._listen) if self.mic else ()), self._work, self._roll, self._load_big):
             threading.Thread(target=f, daemon=True, name=f.__name__).start()
 
     def _load_big(self):
         """The larger model writes free text (dictation, searches) and gives a second opinion."""
+        look()                                              # starts the helper early: a browser tells it which window is in front from then on
         if (self.folder.parent / "meaning/model.onnx").exists():
             self.mean = Meaning(self.folder.parent / "meaning", self.cmd)
         d = self.folder / "big"
@@ -184,8 +189,6 @@ class Voice:
             self.room.append(talking)
             if clip and talking and max(list(loud)[-4:]) < self.far(loud):
                 talking = False                             # you stopped, only the room goes on
-            if self.options and now > self.until:
-                self._close("Listening")
             if not clip:
                 before.append(y)
                 if talking:
@@ -363,19 +366,31 @@ class Voice:
         self.log("did not understand", text)
 
     def think_first(self, words, ended):
-        """The last and slowest route: the language model splits the order into commands he knows."""
-        if not self.brain.on:
-            self.label = "Say it once more"
-            return self.reply("again")
-        self.reply("think")
+        """The last and slowest route: the screen in front, then the language model."""
+        if self.brain.on:
+            self.reply("think")
         self.label = "Working it out"
         self.todo.put_nowait((Action("plan", "Plan", words), ended, []))
 
     def plan(self, a):
         """Runs only when every step is a command he knows. A step that can lose something asks, and it comes last."""
-        steps = self.brain.plan(a.arg)
-        acts = [p for s in steps for p in (self.cmd.every(s) or [None])]
+        item = self.desk.find(a.arg) if len(a.arg.split()) < 7 else None      # "go to pull requests" is right there in the window
+        if item:
+            return self.do(Action("press", "Click " + item[2], item[2], 95), a.arg, time.monotonic())
+        steps, talk = self.brain.decide(a.arg, self.past, self.place()) if self.brain.on else ([], "")
         self.log("plan", a.arg, steps)
+        if talk:
+            self.past += [{"role": "user", "content": a.arg}, {"role": "assistant", "content": talk}]
+            return self.show(talk)
+        acts, self.other = [], {}
+        for s in steps:
+            if s.startswith("bash "):
+                acts.append(self.command(s[5:].strip()))
+                continue
+            s, *more = s.split(" / ")                        # "press sign out / log out / account"
+            acts += self.cmd.every(s) or [None]
+            if more and acts[-1]:
+                self.other[acts[-1].arg] = more
         if not acts or None in acts or any(p.kind == "control" for p in acts):
             self.label = "Say it once more"
             return self.reply("again")
@@ -384,6 +399,27 @@ class Voice:
             self.do(p, a.arg, time.monotonic())
             if p.ask:
                 break
+
+    def place(self):
+        w = front(look())
+        return {"web": "web page", "code": "VS Code", "files": "Files", "terminal": "terminal"}.get(family(w["app"]) if w else "", "")
+
+    def names(self, button):
+        """Other names for a button that is not on the screen under this one. The model gets your words only, never the screen."""
+        if button not in self.other:
+            self.other = {button: [n for s in self.brain.decide(button, (), self.place())[0] if s.startswith("press ") for n in s[6:].split(" / ")]}
+        return self.other[button]
+
+    @staticmethod
+    def command(cmd):
+        return Action("bash", "Run " + cmd, cmd, 95, not shell.reads_only(cmd))
+
+    def show(self, text, title=""):
+        """An answer that is longer than the label: on a card for as long as it takes to read."""
+        self.answer = text
+        rows = [r for ln in text.splitlines() for r in textwrap.wrap(ln, 60) or [""]]
+        self.label = title or rows[0]
+        self.card, self.until = rows[:10], time.monotonic() + max(4, min(15, len(text) / 15))
 
     def ask(self, title, rows, said=""):
         if not rows:
@@ -429,7 +465,7 @@ class Voice:
             return self.control(a.arg)
         if a.ask and not sure:
             self.said, self.options, self.phrases = "", [a], [a.name]
-            self.card = [f"{a.name}?", "1   Yes", "Say no to cancel"]
+            self.card = [*textwrap.wrap(f"{a.name}?", 60), "1   Yes", "Say no to cancel"]      # a command is shown whole
             self.until, self.label = time.monotonic() + self.cfg["ask_s"], "Say yes or no"
             self.reply("sure")
             return
@@ -550,6 +586,28 @@ class Voice:
                 self.label = f"{a.name} did not work"
                 self.reply("sorry")
                 self.log("failed", a.name, type(x).__name__, x)
+            finally:
+                self.todo.task_done()
+
+    def typed(self, text):
+        """A line from the chat page. It takes the same way as speech: same parser, same questions. Returns (his answer, is he asking)."""
+        self.answer, now = "", time.monotonic()
+        words = after_name(text) or text.strip()
+        acts = self.cmd.every(self.cmd.order(words))
+        if not acts or any(p.score < 90 for p in acts):
+            acts = self.mean(words) if self.mean else []
+        for p in acts:
+            self.do(p, words, now)
+        if not acts:
+            self.think_first(words, now)
+        while self.todo.unfinished_tasks and time.monotonic() < now + 60:
+            time.sleep(0.02)
+        if any(self.options):
+            self.until = time.monotonic() + 60               # reading and typing takes longer than saying yes
+            return "\n".join(self.card[:-2]) if len(self.options) == 1 else "\n".join(self.card), len(self.options) == 1
+        if self.card and not self.answer:                    # a list, such as what you can say
+            return "\n".join(self.card), False
+        return self.answer or self.label, False
 
     def reach(self, app):
         """Puts the named app in front, and opens it first when needed. False when that did not work."""
@@ -601,7 +659,24 @@ class Voice:
                     self.dev.combo(*step)
                 time.sleep(0.03)
         elif a.kind == "press":
-            self.label = self.desk.press(a.arg)
+            item = self.desk.find(a.arg, self.mean and self.mean.vectors, self.brain.on and self.names)
+            w = None if item else front(look())
+            if not item and not (w and family(w["app"]) == "code"):
+                self.label = f"I cannot find {a.name.removeprefix('Click ')} here"
+                return
+            name = item[2] or item[1] if item else a.arg
+            if LOSES.search(name.lower()) and not (a.ask and squash(name) == squash(a.arg)):      # you say yes to what the button really says
+                while not self.todo.empty():
+                    self.todo.get_nowait()                   # nothing that was planned after it runs before your answer
+                    self.todo.task_done()
+                return self.do(Action("press", "Click " + name, name, 95, True), self.heard, self.spoke)
+            self.label = self.desk.press(item) if item else self.desk.command_list(name)
+        elif a.kind == "fill":
+            item = self.desk.find(a.arg[1])
+            self.label = self.desk.fill(item, a.arg[0]) if item and item[1] == "box" else f"I cannot find the {a.arg[1]} here"
+        elif a.kind == "bash":
+            done, out = shell.run(a.arg)
+            self.show(out or ("Done" if done else "It gave no reason"), "" if done else "That did not work")
         elif a.kind == "find":
             self.desk.keys("LEFTCTRL", "F")
             time.sleep(0.3)
@@ -645,9 +720,11 @@ class Voice:
             pass                                            # still running is fine
 
     def _roll(self):
-        """Hands-free reading: a steady scroll until you say stop."""
+        """Hands-free reading: a steady scroll until you say stop. It also puts away a card whose time is over."""
         while self.running:
             time.sleep(0.016 if self.roll else 0.1)
+            if self.card and time.monotonic() > self.until:
+                self._close("Listening" if self.mic else "Ready")
             if self.roll:
                 with self.lock:
                     self.dev.wheel(int(self.roll * 0.016))

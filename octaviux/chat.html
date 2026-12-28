@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Octavius</title>
+<style>
+  :root { color-scheme: dark; --paper: #171513; --line: #3b3733; --ink: #f1ece3; --accent: #e0764f }
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 17px/1.5 system-ui, sans-serif }
+  main { flex: 1; overflow-y: auto }
+  main > *, form { width: 100%; max-width: 42rem; margin: 0 auto; padding: 0 20px }
+  h1 { font-size: 22px; font-weight: 600; padding-top: 24px }
+  .you { margin-top: 28px; font-weight: 600; overflow-wrap: anywhere }
+  .him { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere }
+  .table { font: 14px/1.5 ui-monospace, monospace; white-space: pre; overflow-x: auto }
+  .answer { margin-top: 10px; display: flex; gap: 8px }
+  form { display: flex; gap: 8px; padding-top: 12px; padding-bottom: 20px }
+  input, button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; min-height: 48px }
+  input { flex: 1; min-width: 0 }
+  button { cursor: pointer }
+  form button { background: var(--accent); border-color: var(--accent); color: #171513; font-weight: 600 }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+</style>
+<main id="talk" aria-live="polite">
+  <h1>Octavius</h1>
+  <p id="start">Type an order or a question, for example "open files" or "how much space is left".</p>
+</main>
+<form id="form">
+  <input id="text" aria-label="Your order or question" autocomplete="off" maxlength="2000" autofocus>
+  <button>Send</button>
+</form>
+<script>
+  const talk = document.getElementById("talk"), box = document.getElementById("text");
+  function add(kind, text) {
+    const row = document.createElement("div");
+    row.className = kind;
+    row.textContent = text;
+    talk.append(row);
+    talk.scrollTop = talk.scrollHeight;
+    return row;
+  }
+  async function say(text) {
+    document.getElementById("start")?.remove();
+    document.querySelector(".answer")?.remove();
+    add("you", text);
+    const row = add("him", "Working on it");
+    try {
+      const r = await fetch("/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      if (!r.ok) throw 0;
+      const { answer, asks } = await r.json();
+      row.textContent = answer;
+      if (/\S {2,}\S/.test(answer)) row.classList.add("table");      // columns, as a command prints them
+      if (asks) {
+        const yesNo = add("answer", "");
+        for (const word of ["Yes", "No"]) {
+          const b = document.createElement("button");
+          b.textContent = word;
+          b.onclick = () => say(word);
+          yesNo.append(b);
+        }
+      }
+    } catch { row.textContent = "OctaviuX is not running. Start it with ./run.sh and send this again." }
+    talk.scrollTop = talk.scrollHeight;
+  }
+  document.getElementById("form").onsubmit = e => {
+    e.preventDefault();
+    const text = box.value.trim();
+    if (!text) return;
+    box.value = "";
+    say(text);
+  };
+</script>
+</html>

@@ -124,7 +124,7 @@ def test_keys_code_and_buttons():
     assert kinds("write a python function that opens files and closes them") == ["code"]
     assert kinds("write an email to my teacher and say i am sick") == ["text"] and kinds("write hello world") == ["type"]
     assert kinds("click sign in") == ["press"] == kinds("press the seven button") and kinds("click") == ["click"]
-    assert c.parse("click delete account")[0].ask and c.parse("press the send button")[0].ask and not c.parse("click sign in")[0].ask
+    assert c.parse("click delete account")[0].arg == "delete account" and c.parse("press the send button")[0].arg == "send"
     assert kinds("find budget on this page") == ["find"] and kinds("type hello and press enter") == ["type", "keys"]
 
 
@@ -180,13 +180,66 @@ def test_a_plan_runs_whole_or_not_at_all():
     def run(steps):
         v, did = Voice.__new__(Voice), []
         v.cmd, v.log, v.reply = c, lambda *a: None, lambda k: None
-        v.brain = type("B", (), {"plan": lambda self, t: steps})()
+        v.brain = type("B", (), {"on": True, "decide": lambda self, *a: (steps, "")})()
+        v.desk, v.past = type("D", (), {"find": lambda self, name: None})(), []
         v.do = lambda a, *r: did.append((a.name, a.ask))
         v.plan(Action("plan", "Plan", "x"))
         return did
     assert [n for n, _ in run(["select all", "copy"])] == ["Select all", "Copy"]
+    assert run(["press sign out / log out / account"]) == [("Click sign out", False)]
+    assert run(["bash df -h"]) == [("Run df -h", False)] and run(["bash rm x", "copy"]) == [("Run rm x", True)]
     assert not run(["select all", "blorp the files"]) and not run(["quit"]) and not run([])
     assert run(["type hello", "press enter", "save"]) == [("Type", False), ("Enter", True)]     # it asks, and nothing runs after it
+
+
+def test_commands_that_only_read_run_at_once_and_all_others_ask():
+    from octaviux.shell import reads_only
+    for t in ("df -h /", "ls -lh ~/Videos | sort -hr", "top -b -n 1 | head -20", "hostname -I", 'find ~ -name "*.pdf"', "du -sh $HOME 2>/dev/null"):
+        assert reads_only(t), t
+    for t in ("rm x", "ls; rm x", "ls && rm x", "ls\nrm x", "find . -delete", "find . -exec rm x +", "find . -{delete,x}", "find . $'-delete'", "sort -ro a b", "sort --output=a b",
+              "echo a > b", "ls $(rm x)", "ls `rm x`", "ls | xargs rm", "A=1 rm x", "(rm x)", "cat x | sh", "gsettings set a b c", ""):
+        assert not reads_only(t), t
+
+
+def test_the_button_you_mean():
+    from octaviux.pick import pick
+    page = [[0, "button", "Download"], [1, "link", "Home"], [2, "button", "Download"], [3, "link", "Result: growing tomatoes at home"], [4, "box", ""], [5, "button", "Delete all"], [6, "button", "Download"]]
+    for t, n in (("press the second download button", 2), ("the last download button", 6), ("click home", 1), ("open the one about growing tomatoes", 3), ("the search box", 4), ("the second link", 3),
+                 ("press downlode", 0), ("print this page", None), ("the fourth download button", None), ("press delete all", 5), ("", None)):
+        assert pick(t, page) == n, (t, pick(t, page))
+
+
+def test_opposites_and_missing_numbers_are_never_guessed():
+    from octaviux.pick import pick
+    near = lambda texts: np.ones((len(texts), 1))            # a sentence model that finds everything alike
+    one = lambda *names: [[i, "button", n] for i, n in enumerate(names)]
+    for t, names in (("sign out", ["Sign in"]), ("sign in", ["Sign out"]), ("press follow", ["Unfollow"]), ("turn on subtitles", ["Turn off subtitles"]), ("press the sixth download button", ["Download"] * 5)):
+        assert pick(t, one(*names), near) is None, t
+    assert pick("sign in", one("Sign out", "Sign in"), near) == 1 and pick("press unfollow", one("Follow", "Unfollow"), near) == 1
+
+
+def test_a_milder_word_never_presses_a_risky_button():
+    v, asked, pressed = Voice.__new__(Voice), [], []
+    v.mean, v.heard, v.spoke, v.brain = None, "", 0, type("B", (), {"on": False})()
+    v.todo = voice.queue.Queue()
+    v.desk = type("D", (), {"find": lambda self, *a: [5, "button", "Delete all"], "press": lambda self, i: pressed.append(i[2])})()
+    v.do = lambda a, *r: asked.append((a.arg, a.ask))
+    v.perform(Action("press", "Click clear", "clear"))
+    v.perform(Action("press", "Click delete", "delete", ask=True))
+    assert asked == [("Delete all", True)] * 2 and not pressed
+    v.perform(Action("press", "Click Delete all", "Delete all", ask=True))
+    assert pressed == ["Delete all"]
+
+
+def test_general_questions_are_not_about_the_page():
+    from octaviux.brain import WORLD
+    assert all(WORLD.match(t) for t in ("what is a black hole", "who won the world cup", "how far is the moon"))
+    assert not any(WORLD.match(t) for t in ("what did they send me", "how do i leave this", "show me the orders", "whatever you want"))
+
+
+def test_typing_into_a_named_box():
+    a = c.every("type hello world in the search box")
+    assert len(a) == 1 and (a[0].kind, a[0].arg) == ("fill", ("hello world", "search box")) and c.every("type hello in the morning")[0].kind == "type"
 
 
 def test_he_says_yes_less_often():

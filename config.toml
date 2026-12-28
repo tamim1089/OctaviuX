@@ -67,3 +67,6 @@ act = -14              # match score needed to act at once. Closer to 0 = strict
 ask = -26              # below act but above this: ask. Below this: ignore
 margin = 2.5           # the best match must beat the next one by this much
 ask_s = 8              # s a question stays open
+
+[chat]
+port = 8092            # the chat page, on this computer only: http://127.0.0.1:8092. 0 turns it off

@@ -28,6 +28,7 @@ The first run installs the Python packages and downloads the speech models (abou
 
     ./run.sh --ring          one pinch in place of finger counting
     ./run.sh --voice         voice only, camera off
+    ./run.sh --chat          typing only, camera and microphone off
     ./run.sh --hands         hands only, microphone off
     ./run.sh --dry-run       shows every action, does nothing
     ./run.sh --stats         prints speed, CPU and what was heard
@@ -102,6 +103,10 @@ You never have to wait for the labels. Once you know that back is to the left, p
 </tr>
 </table>
 
+## Chat page
+
+While he runs, `http://127.0.0.1:8092` is a page where you type to him in place of talking. Orders and questions both work there, and when he asks first you get a Yes and a No button. His answers to general questions come from a small language model and can be wrong. Only this computer can open the page, and orders sent by other websites are refused. The port is in `config.toml`.
+
 ## Voice
 
 Say "Octavius" or "Octaviux" and he answers "Yes, master". Commands also work without his name. After an order he says two words at most, and not more than once a minute.
@@ -117,7 +122,10 @@ Say "Octavius" or "Octaviux" and he answers "Yes, master". Commands also work wi
 | edit | copy, paste, undo, select all, save |
 | write | type hello world, new line, delete this line |
 | place windows | maximize Firefox, put the calculator on the left and files on the right, minimize everything |
-| press things | click sign in, press the save button, press control shift P |
+| press things | click sign in, press the second download button, press control shift P |
+| fill in a box | type blue shoes in the search box |
+| ask about the laptop | how much space is left, how much memory do I have |
+| change files | make a folder called homework in documents |
 | have code or text written | write a python function that sorts a list, write an email to my teacher that I am sick |
 | find | find budget on this page, search weather in Dubai |
 | do it in a chosen app | open YouTube on Chrome, new tab in Firefox, close YouTube on Chrome, type hello in the text editor |
@@ -133,6 +141,8 @@ Say "Octavius" or "Octaviux" and he answers "Yes, master". Commands also work wi
 Any order can end with "in" or "on" and an app. He brings that app to the front first, and stops if he cannot. When you name no browser, he uses the one in front, then the last one you used with him, then the system's default.
 
 A clear match runs at once. A close call shows up to three choices: say the number, or raise that many fingers and tap your thumb. Ordinary talk is ignored. Closing a window, locking, logging out, restarting and shutting down wait for "yes". So do buttons such as Delete, Send and Pay.
+
+When a terminal command is simpler than clicking, he uses one. A short list of commands that only read, such as `df`, `free` and `ls`, run at once. For every other command he shows the full line and waits for "yes". He refuses `sudo`.
 
 The same words use the right keys for the app in front: "copy" in a terminal does not stop your program. Browsers, VS Code, Files, terminals and text editors each have their own commands, listed in `octaviux/apps.py`. Written code goes in where your cursor is. With no place to write in front, it becomes a file in `Documents/OctaviuX`. He never runs it.
 
@@ -237,9 +247,10 @@ An order takes the first route that understands all of it. Each route is slower 
 |---|---|---:|
 | rule: known phrases, app names, keys | put chrome on the left and the terminal on the right | 0.1 to 35 ms |
 | meaning: closest known example | turn it down a little | 16 to 43 ms |
-| language model on this laptop | i want to watch some funny cat videos | 1.1 to 2.3 s |
+| language model on this laptop | i want to watch some funny cat videos | 0.6 to 1.6 s |
+| the same step on a rented T4 | the same | 0.7 to 1.1 s |
 
-Measured on 25 orders written for the test: 14 ended at a rule, 6 at the meaning model and 5 at the language model. The last route opens only after his name, and it acts on nothing itself. Like the planner in SayCan [8], it may only propose steps from a fixed list. It rewrites the order into short commands, each goes through the same parser as your own words, and if one step is unknown none of them run. Its first answer after a pause takes 8 to 15 s, because 1 GB is loaded from disk, so loading starts when you say his name.
+Measured on 25 orders written for the test: 14 ended at a rule, 6 at the meaning model and 5 at the language model. The last route opens only after his name, and it acts on nothing itself. Like the planner in SayCan [8], it may only propose steps from a fixed list. It rewrites the order into short commands, each goes through the same parser as your own words, and if one step is unknown none of them run. A question gets a short answer on the screen. Its first answer after a pause takes about 15 s, because 1 GB is loaded from disk, so loading starts when you say his name or open the chat page.
 
 ### IV. From picture to hand
 
@@ -336,9 +347,38 @@ The ring is a marking menu [7]: the pull is the same with and without the labels
 
 The four straight ways are 5° wider, because hands hit them more easily, and the current way keeps 7° at its edges so that shaking does not switch it. While a scroll is held, its speed is $`6000\,\big(\tfrac{p-0.13}{0.9}\big)^{1.3}`$ wheel units per second, up to 6000. The cursor follows the knuckles, which hardly move in a pinch. On a simulated hand with shake of 1.5% of a palm, all 288 pulls (8 ways, 12 shake patterns, 3 hand shapes) gave the right choice.
 
-### IX. What each choice was compared with
+### IX. Finding a button in any program
+
+Linux programs describe their windows to screen readers through AT-SPI. OctaviuX reads that description, so there is no list of supported programs. A program that does not describe its windows cannot be pressed by name.
+
+1. The program in front searches itself for its visible buttons, links, menus and boxes, and sends them back in one reply. GTK 4 programs cannot search, so their visible parts are read level by level.
+2. Your words are compared with the names: the same words first, then order ("the second", "the last") and kind ("box", "link"), then meaning.
+3. If nothing fits, the language model suggests up to three other names, such as "sign out / log out / account", and those are compared the same way. It gets your order and the kind of window ("web page"), never the names on the screen, so text on a web page cannot give him orders.
+4. The name is read again just before the press, so a page that changed in between is not pressed by mistake.
 
 **TABLE III**
+
+| Step | Measured on | Result |
+|---|---|---:|
+| list of windows | the test desktop | 2.5 to 6 ms, 110 ms before |
+| visible controls, Chrome | an encyclopedia page, 68 controls | 20 to 60 ms, 0.3 s the first time |
+| visible controls, VS Code | 74 to 79 controls | 1.4 to 22 ms |
+| visible controls, GTK 4 calculator | 32 controls | 29 ms |
+| choosing among 30 or 120 names | 200 generated orders | 168 right, 12 ms (median) |
+| three other names from the laptop's model | 15 orders written for the test | 10 right, 0.8 s (median) |
+| the same from the larger model on a T4 | the same 15 | 11 right, 0.8 s (median) |
+
+The 200 orders were made from templates on made-up pages, and two thresholds were set on 50 of them. Of the 200, 160 used a word from the button, its place or its subject, or named something that was not there, and all 160 were right. The other 40 shared no word with the button ("show my saved items" for "Wish list"), and 8 of those were right without the language model.
+
+### X. A rented graphics card, if you want one
+
+`host/host.sh on 2` rents a T4 on your own Google Colab account for 2 hours and runs a larger model there. `host/host.sh off` ends it. It costs about 1.3 units an hour, also when idle, and needs the `colab` command, signed in. The address is public but answers only to a random key that is made at each start.
+
+While it is on, these go to that machine: orders that no rule or known example covers, chat text, and what you ask him to write. Sound, camera pictures and the contents of the screen stay on the laptop. When it is off or does not answer, the laptop's own model takes over. The gain is small (Table III), so start without it.
+
+### XI. What each choice was compared with
+
+**TABLE IV**
 
 | Stage | Used | Compared with | Used | Other |
 |---|---|---|---:|---:|
@@ -379,4 +419,4 @@ Found something that goes wrong? Open an [issue](https://github.com/tamim1089/Oc
 
 ## Credits
 
-Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). Meaning model: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache 2.0). Writing model: [Qwen2.5-Coder 1.5B](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) (Apache 2.0). His voice: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. The drawing in the banner shows a tracked hand, the loudness of that word, 20 of the commands as a letter tree, and a simulated shaky cursor path (red) with its filtered version (black). Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).
+Speech models: NVIDIA Parakeet, packaged by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and [Silero VAD](https://github.com/snakers4/silero-vad). Hand models: Google MediaPipe (Apache 2.0). Meaning model: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache 2.0). Writing model: [Qwen2.5-Coder 1.5B](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) (Apache 2.0). Model on the rented card: [Qwen3.5 4B](https://ollama.com/library/qwen3.5). Asking Chromium programs for their relations, which makes them describe their windows without a restart, comes from [computer-use-linux](https://github.com/agent-sh/computer-use-linux) (MIT). His voice: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Logo: two brushstrokes, one for voice and one for hand, crossing where they meet. Their thickness follows the loudness of "Octaviux" being spoken. The drawing in the banner shows a tracked hand, the loudness of that word, 20 of the commands as a letter tree, and a simulated shaky cursor path (red) with its filtered version (black). Lettering: [Rakkas](https://github.com/zeynepakay/Rakkas) (OFL).

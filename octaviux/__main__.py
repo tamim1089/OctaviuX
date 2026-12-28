@@ -45,6 +45,9 @@ def start_voice(a, cfg, dev, lock, hand=None):
         if a.dry_run:
             v.perform = lambda act: None
         v.start()
+        if cfg["chat"]["port"]:
+            from .chat import serve
+            serve(v, cfg["chat"]["port"])
         return v
     except Exception as x:
         print(f"Voice is off: {x}", flush=True)
@@ -55,7 +58,7 @@ def voice_only(a, cfg, dev, ov):
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     v = start_voice(a, cfg, dev, threading.RLock())
     if v:
-        print('OctaviuX is listening. Say "open files" or "what can I say". Ctrl+C stops it.', flush=True)
+        print('OctaviuX is listening. Say "open files" or "what can I say". Ctrl+C stops it.' if v.mic else "OctaviuX reads what you type. Ctrl+C stops it.", flush=True)
     start = time.monotonic()
     try:
         while v and time.monotonic() < v.quit and (not a.seconds or time.monotonic() - start < a.seconds):
@@ -78,6 +81,7 @@ def main():
     ap = argparse.ArgumentParser(prog="octaviux", description=__doc__)
     ap.add_argument("--dry-run", action="store_true", help="show everything, move nothing")
     ap.add_argument("--voice", action="store_true", help="voice only, the camera stays off")
+    ap.add_argument("--chat", action="store_true", help="only the chat page, camera and microphone stay off")
     ap.add_argument("--hands", action="store_true", help="hands only, the microphone stays off")
     ap.add_argument("--ring", action="store_true", help="one pinch for everything, in place of finger counting")
     ap.add_argument("--no-window", action="store_true", help="hide the tiny window")
@@ -86,6 +90,8 @@ def main():
     ap.add_argument("--record", help="save hand points (never pictures) to this .npz file")
     a = ap.parse_args()
     cfg = tomllib.loads((ROOT / "config.toml").read_text())
+    if a.chat:
+        a.voice, cfg["voice"]["mic"] = True, False
     cv2.setNumThreads(1)
 
     lock = open(Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "octaviux.lock", "w")

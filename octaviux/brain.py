@@ -1,4 +1,7 @@
-"""A small language model on this laptop, for orders that no rule covers and for writing code and text.
+"""A small language model, for orders that no rule covers, for writing code and text, and for talking.
+
+It runs on this laptop, or on a rented graphics card when host/host.sh is on. Then the words of such an order go
+to that machine, with the kind of window that is in front ("web page"). Sound, pictures and what is on the screen never do.
 
 It never acts by itself. It rewrites an order into short commands that he already knows, and each one
 goes through the same parser and the same safety questions as your own words (compare SayCan, Ahn et
@@ -15,26 +18,48 @@ from pathlib import Path
 
 HOST = "127.0.0.1:11539"
 MODEL = "qwen2.5-coder:1.5b"
-RULES = """Rewrite one spoken request as short commands for a Linux desktop, one step each, in order. Allowed commands:
-open NAME, close NAME, new tab, close tab, new window, maximize, minimize, left half, right half, full screen, next workspace, show desktop, scroll down, zoom in, volume up, volume down, mute, play, screenshot, copy, paste, select all, save, press KEYS, click NAME, type WORDS, search WORDS, search youtube for WORDS, search wikipedia for WORDS, code WHAT, compose WHAT.
-Use as few steps as possible. If it is not a request for the computer, give no steps."""
-SHOW = [("i want to hear some relaxing piano", ["search youtube for relaxing piano"]),
-        ("put the calculator on the right and firefox on the left", ["open calculator", "right half", "open firefox", "left half"]),
-        ("start a new document and write a poem about the sea", ["open text editor", "compose a poem about the sea"]),
-        ("grab everything on this page and put it in the text editor", ["select all", "copy", "open text editor", "paste"]),
-        ("what time is it in tokyo", ["search time in tokyo"]),
-        ("he said the meeting was moved to monday", []),
-        ("write down a note that says call the bank and keep it", ["open text editor", "type call the bank", "save"]),
-        ("send my boss a message that i am sick", ["compose a message to my boss that i am sick"]),
-        ("open vs code and make me a python program that sorts numbers", ["open visual studio code", "code a python program that sorts numbers"])]
-STEPS = {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "string"}, "maxItems": 6}}, "required": ["steps"]}
+DECIDE = """You are Octavius, on an Ubuntu laptop. Decide fast.
+To act, write only commands, one per line, each after ">". To talk, write one or two plain sentences.
+> open APP
+> open SITE on BROWSER
+> close NAME
+> maximize, minimize, left half, right half, show desktop, new tab, scroll down, volume up, volume down, mute, play, screenshot, save, copy, paste, select all
+> search youtube for WORDS
+> search google for WORDS on BROWSER
+> press NAME / NAME / NAME (three likely names of the one button, link or menu in the window in front that does it)
+> type WORDS
+> compose WHAT (an email or other text)
+> code WHAT
+> bash COMMAND (files, folders, disk, memory, processes, system settings)
+The window in front is given in brackets. On a web page, "my", "me" and "this" are about that website, so press.
+Do only what was asked and nothing more. A remark is not an order, so talk. Answer questions about the world yourself."""
+CASES = [("put the calculator on the right and firefox on the left", "> open calculator\n> right half\n> open firefox\n> left half"),
+         ("[web page] i want to leave my account", "> press sign out / log out / account"), ("[web page] what did they send me", "> press messages / inbox / chat"), ("he told me about the game", "Nice. Which game was it?"),
+         ("[web page] make a folder called trips on my desktop", "> bash mkdir -p ~/Desktop/trips"), ("is my memory full", "> bash free -h"), ("what is slowing this laptop down", "> bash ps -eo comm,%cpu,%mem --sort=-%cpu | head -6"),
+         ("get everything out of the way", "> show desktop"), ("write down that the bank opens at nine", "> open text editor\n> type the bank opens at nine"),
+         ("why is the sky blue", "Air scatters blue light more than red light, so blue reaches you from every side."),
+         ("start a document with a poem about the sea", "> open text editor\n> compose a poem about the sea"), ("find a cheap laptop in brave", "> search google for cheap laptop on brave")]
+
+WORLD = re.compile(r"(?:who|what|why|when|how)\b(?!.*\b(?:my|me|i|this|here)\b)", re.I)
 
 
 class Brain:
     def __init__(self, folder, threads=4):
         self.threads, self.folder, self.p, self.hot = threads, folder, None, -9e9
-        self.on = bool(shutil.which("ollama")) and (Path(folder) / "manifests").is_dir()
-        self.busy = threading.Lock()
+        self.local = bool(shutil.which("ollama")) and (Path(folder) / "manifests").is_dir()
+        self.busy, self.down = threading.Lock(), -9e9
+
+    @property
+    def host(self):
+        """The rented machine: {"url", "key"} written by host/host.sh, or None. After a failure it is left alone for 30 s."""
+        try:
+            return json.loads((Path(self.folder) / "host.json").read_text()) if time.monotonic() - self.down > 30 else None
+        except (OSError, ValueError):
+            return None
+
+    @property
+    def on(self):
+        return bool(self.local or self.host)
 
     def _start(self):
         """Its own small server, started on the first need and again if it is gone. After 10 quiet minutes it frees the memory."""
@@ -59,23 +84,27 @@ class Brain:
                 "options": {"temperature": 0, "num_predict": limit, "num_thread": self.threads, "num_ctx": 2048}}
         if form:
             body["format"] = form
+        h = self.host
+        if h:
+            try:
+                q = urllib.request.Request(h["url"] + "/api/chat", json.dumps(body).encode(),
+                                           {"Authorization": "Bearer " + h["key"], "Content-Type": "application/json", "User-Agent": "octaviux"})
+                return json.load(urllib.request.urlopen(q, timeout=6 if limit < 200 else 40))["message"]["content"]
+            except (OSError, ValueError, KeyError):
+                self.down = time.monotonic()
+        if not self.local:
+            raise OSError("no model")
         with self.busy:
             self._start()
             r = urllib.request.urlopen(urllib.request.Request(f"http://{HOST}/api/chat", json.dumps(body).encode()), timeout=60)
             self.hot = time.monotonic()
             return json.load(r)["message"]["content"]
 
-    def _plan_messages(self, text):
-        out = [{"role": "system", "content": RULES}]
-        for q, a in SHOW:
-            out += [{"role": "user", "content": q}, {"role": "assistant", "content": json.dumps({"steps": a})}]
-        return out + [{"role": "user", "content": text}]
-
     def warm(self):
         """Load it when your name for him is heard, so it is ready when the order ends."""
-        if self.on and time.monotonic() - self.hot > 500 and not self.busy.locked():
+        if self.local and not self.host and time.monotonic() - self.hot > 500 and not self.busy.locked():
             self.hot = time.monotonic()
-            threading.Thread(target=self._quiet, args=(self._ask, self._plan_messages("hello"), 1), daemon=True).start()
+            threading.Thread(target=self._quiet, args=(self._ask, self._shown(DECIDE, CASES, [], "hello"), 1), daemon=True).start()
 
     @staticmethod
     def _quiet(f, *a):
@@ -84,12 +113,22 @@ class Brain:
         except (OSError, ValueError, KeyError):
             pass
 
-    def plan(self, text):
-        """An order in your own words -> [short commands]. Empty when it is not an order."""
+    @staticmethod
+    def _shown(rules, pairs, past, text):
+        return ([{"role": "system", "content": rules}] + [{"role": r, "content": c} for q, a in pairs for r, c in (("user", q), ("assistant", a))]
+                + past + [{"role": "user", "content": text}])
+
+    def decide(self, text, past=(), place=""):
+        """An order or a remark -> ([commands], what he says back). One of the two is empty."""
+        if WORLD.match(text):
+            place = ""                                       # with a web page named, a small model looks for a button in place of answering
         try:
-            return [str(s) for s in json.loads(self._ask(self._plan_messages(text), 110, STEPS))["steps"]]
+            out = self._ask(self._shown(DECIDE, CASES, list(past), f"[{place}] {text}" if place else text), 150).strip()
         except (OSError, ValueError, KeyError):
-            return []
+            return [], ""
+        steps = [ln.lstrip("> ").strip().removesuffix(" on BROWSER") for ln in out.splitlines() if ln.startswith(">")]
+        steps = [s if s.startswith("bash ") else s.replace('"', "") for s in steps]
+        return steps[:6], "" if steps else out
 
     def write(self, what, code):
         """The code or text itself, with nothing around it."""

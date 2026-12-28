@@ -25,6 +25,7 @@
 <tr><th>Command</th><th>What is on</th></tr>
 <tr><td><kbd>./run.sh</kbd></td><td>Voice and hand</td></tr>
 <tr><td><kbd>./run.sh --voice</kbd></td><td>Voice only, camera off</td></tr>
+<tr><td><kbd>./run.sh --chat</kbd></td><td>Typing only, camera and microphone off</td></tr>
 <tr><td><kbd>./run.sh --hands</kbd></td><td>Hand only, microphone off</td></tr>
 <tr><td><kbd>./run.sh --ring</kbd></td><td>One pinch in place of finger counting, see <a href="#ring">Section V</a></td></tr>
 <tr><td><kbd>./run.sh --dry-run</kbd></td><td>Practice: shows every action, does nothing</td></tr>
@@ -38,8 +39,11 @@
 <h3>B. How he decides</h3>
 <p><i>Clear:</i> he does it at once. <i>Close between two commands:</i> he shows up to three choices for 8 seconds, and longer if you start to speak. Answer &ldquo;one&rdquo;, &ldquo;two&rdquo; or &ldquo;three&rdquo;, or raise that many fingers and tap your thumb. He remembers your answer for next time. <i>Ordinary talk:</i> he ignores it, unless his name is in the sentence. Then he acts, asks, or says he did not understand.</p>
 <p>Closing a window, locking, logging out, restarting and shutting down always wait for your &ldquo;yes&rdquo;. So do buttons such as Delete, Send and Pay.</p>
+<p>For files, disk and memory he may use a terminal command. Commands that only read run at once. For every other one he shows the full line and waits for your &ldquo;yes&rdquo;.</p>
 <h3>C. Fixing a mistake</h3>
 <p>If he understands only part of a sentence, he runs none of it. When he gets one wrong, say &ldquo;wrong&rdquo; within 6 seconds. He takes the action back when it can be reversed and offers the next best guesses. &ldquo;Stop&rdquo; clears everything that is waiting.</p>
+<h3>D. Typing to him</h3>
+<p>While he runs, open <kbd>http://127.0.0.1:8092</kbd> in a browser. Type an order or a question there. When he asks first, press Yes or No. Only this computer can open the page.</p>
 <table>
 <caption>TABLE II<br>Things to say</caption>
 <tr><th>To</th><th>Say</th></tr>
@@ -52,7 +56,10 @@
 <tr><td>Edit</td><td>copy, paste, undo, select all, save</td></tr>
 <tr><td>Write</td><td>type hello world, new line, delete this line</td></tr>
 <tr><td>Place windows</td><td>maximize Firefox, minimize everything, put the calculator on the left and files on the right</td></tr>
-<tr><td>Press things</td><td>click sign in, press the save button, press control shift P</td></tr>
+<tr><td>Press things</td><td>click sign in, press the second download button, press control shift P</td></tr>
+<tr><td>Fill in a box</td><td>type blue shoes in the search box</td></tr>
+<tr><td>Ask about the laptop</td><td>&ldquo;Octavius, how much space is left&rdquo;</td></tr>
+<tr><td>Change files</td><td>&ldquo;Octavius, make a folder called homework in documents&rdquo;</td></tr>
 <tr><td>Have it written</td><td>&ldquo;Octavius, write a python function that sorts a list&rdquo;. It goes in at your cursor, or into a file in Documents/OctaviuX. He never runs it</td></tr>
 <tr><td>Search and find</td><td>search weather in Dubai, find budget on this page</td></tr>
 <tr><td>Choose the app</td><td>open YouTube on Chrome, new tab in Firefox, type hello in the text editor. With no browser named, he uses the one in front, then the last one you used with him</td></tr>
@@ -253,7 +260,8 @@
 <section>
 <h2>VII. How It Works</h2>
 <p><i>Microphone.</i> The laptop&rsquo;s own sound is subtracted, rumble below 80 Hz is removed, dead microphones are left out and the live ones are averaged. Noise removal is left out on purpose: a 2025 study found it made recognition worse in all 40 setups tested [1].</p>
-<p><i>Recognition.</i> A 110-million-parameter speech model scores the sound directly against about 2,200 known phrases, similar to word spotting in [2]. A larger model writes free text and settles unclear cases. Orders no rule or known example covers go to a language model on the laptop. It may only propose steps from the fixed list of commands, and only after his name. The act, ask or ignore rule follows Horvitz [3].</p>
+<p><i>Recognition.</i> A 110-million-parameter speech model scores the sound directly against about 2,200 known phrases, similar to word spotting in [2]. A larger model writes free text and settles unclear cases. Orders no rule or known example covers go to a language model on the laptop, or on a rented graphics card if you turn that on. It may only propose steps from the fixed list of commands or a terminal command, and only after his name. The act, ask or ignore rule follows Horvitz [3].</p>
+<p><i>Buttons.</i> Programs describe their windows to screen readers. He asks the program in front for its visible buttons, links and boxes and compares their names with your words. The language model never sees those names.</p>
 <p><i>Hand.</i> MediaPipe finds 21 points on the hand [4]. A One Euro filter steadies the cursor [5], which moves 125 times a second. The two hands share the work as people do with paper and pen: one holds the context, the other does the precise part [6]. The one-pinch mode is a marking menu: the pull is the same with and without the labels [7].</p>
 <p>The equations and the comparison behind each choice are in the <a href="https://github.com/tamim1089/OctaviuX#engineering">README</a>.</p>
 <div class="figs">
@@ -274,6 +282,7 @@
 <tr><td>Sentences with his name (earlier version)</td><td>29 of 30 done, 1 asked</td></tr>
 <tr><td>Ordinary sentences ignored</td><td>20 of 20</td></tr>
 <tr><td>Typed orders in free wording, after his name</td><td>54 of 60 right</td></tr>
+<tr><td>Generated orders that name a button on made-up pages, 28 December</td><td>168 of 200 right, 12 ms (median)</td></tr>
 <tr><td>&ldquo;Octaviux&rdquo; heard</td><td>30 of 30 voices</td></tr>
 <tr><td>Hand tracking, one picture</td><td>4.4 ms for one hand, 8.9 ms for two</td></tr>
 <tr><td>Processor use with a hand in view</td><td>32 to 48% of one core</td></tr>

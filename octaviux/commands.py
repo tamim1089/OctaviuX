@@ -116,12 +116,13 @@ CODE = re.compile(r"^(?:code |(?:write|make|create|build|program|generate|give)(
 TEXT = re.compile(r"^(?:compose |(?:write|draft)(?: me)? (?=(?:an? |the |some )?(?:\w+ ){0,2}?(?:email|message|letter|paragraph|essay|poem|story|reply|speech|post|report|introduction|caption)\b))(.+)$")
 PRESS = re.compile(r"^(?:press|hit)(?: the)? (.+)$")
 NAMED = re.compile(r"^(?:click|press|tap|choose|select|tick)(?: on)?(?: the)? (.+?)(?: (?:button|link|menu|box|option|item))?$")
+FILL = re.compile(r"^(?:type|write|put|enter) (.+) (?:in|into|on)(?: the)? (.+?) (box|field|bar)$")
 FINDS = re.compile(r"^(?:find|look for|search for)(?: the word)? (.+?) (?:on|in) (?:this|the) (?:page|file|document)$")
 TAIL = re.compile(r" (?:in|on|using|with)(?: the| my)? (\w+(?: \w+){0,2})$")
 FIND = re.compile(r"^(?:find|look for) ")
 LOSES = re.compile(r"\b(?:delete|remove|send|pay|buy|order|purchase|checkout|submit|post|publish|uninstall|install|format|erase|reset|sign out|log out|discard|accept|agree|allow)\b")
 STARTS = re.compile(r"^(?!.*\b(?:not|never|don't|didn't|said|told|asked)\b).+? ((?:open|close|launch|start|maximize|minimize|search|find|play|mute|show|switch to|go to|write|type|press|click)\b.+)$")
-GREEDY = ("type", "search", "code", "text", "find")          # their words run on, so "and" does not end them
+GREEDY = ("type", "fill", "search", "code", "text", "find")          # their words run on, so "and" does not end them
 SIZE = r"(maximize|minimize|full screen)"
 BIG = r"(?:big|bigger|large|larger|full|full size)"
 CALLED = re.compile(r"\b(?:o tavi\w*|[ao]r?[ck]?ta[vf]\w*(?: (?:x|us|ux|is|you))?|oct of you)\b")       # his name as the model may write it
@@ -332,6 +333,9 @@ class Commands:
             m = rule.match(t)
             if m:
                 return Action(kind, "Write " + ("code" if kind == "code" else "text"), m[1])
+        m = FILL.match(t)
+        if m:
+            return Action("fill", f"Type in the {m[2]} {m[3]}", (m[1], f"{m[2]} {m[3]}"))
         m = re.match(r"^(?:type|write|dictate) (.+)$", t)
         if m:
             return Action("type", "Type", m[1])
@@ -365,7 +369,7 @@ class Commands:
                 best = self.closing(p, ps)
         m = NAMED.match(t)
         if m and (best is None or best.score < 95) and len(m[1].split()) < 6 and m[1] not in ("it", "that", "this", "here", "there"):
-            return Action("press", "Click " + m[1], COUNT.get(m[1], m[1]), 95, bool(LOSES.search(m[1])))
+            return Action("press", "Click " + m[1], COUNT.get(m[1], m[1]), 95)        # a risky one asks once the button is found
         if best is None or best.score < self.ASK:
             return None
         if best.score < self.ACT:
